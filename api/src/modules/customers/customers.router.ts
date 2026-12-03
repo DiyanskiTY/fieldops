@@ -1,16 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { optionalEmail, optionalText, text } from '../../lib/fields.js';
+import { degrees, optionalEmail, optionalText, text } from '../../lib/fields.js';
 import { parseBody, parseId, parseQuery } from '../../lib/request.js';
 import { requireRole } from '../auth/require-auth.js';
 import type { Customers } from './customers.js';
 
 export const CUSTOMER_LIMITS = { name: 160, phone: 40, email: 255, address: 255, q: 100 } as const;
-
-const degrees = (max: number) => {
-  const message = { error: `must be a number from -${max} to ${max}` };
-  return z.number(message).min(-max, message).max(max, message);
-};
 
 const customerFields = {
   name: text(CUSTOMER_LIMITS.name),

@@ -41,6 +41,12 @@ const DATE_TIME_MESSAGE =
 export const dateTime = () =>
   z.iso.datetime({ offset: true, error: DATE_TIME_MESSAGE }).transform((value) => new Date(value));
 
+/** A number of degrees from -max to max: latitude (90) or longitude (180). */
+export const degrees = (max: 90 | 180) => {
+  const message = { error: `must be a number from -${max} to ${max}` };
+  return z.number(message).min(-max, message).max(max, message);
+};
+
 /** A positive integer in a JSON body, e.g. an id. */
 export const positiveInt = () => {
   const message = { error: 'must be a positive integer' };

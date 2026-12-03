@@ -7,3 +7,6 @@ Decisions that shape FieldOps and should not be reopened without a good reason. 
 - [0003: Idempotent ops and stale checks on jobs](0003-idempotent-ops-and-stale-checks.md)
 - [0004: Technician locations stay in memory](0004-last-location-in-memory.md)
 - [0005: One zod schema per request](0005-one-zod-schema-per-request.md)
+- [0006: Job files are served through signed links](0006-job-files-behind-signed-links.md)
+- [0007: The report is made after the completion is committed](0007-report-after-the-completion-commits.md)
+- [0008: The dashboard's day lives in one store that never goes backwards](0008-dashboard-day-in-one-store.md)

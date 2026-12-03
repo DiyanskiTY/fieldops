@@ -30,6 +30,12 @@ jobs:
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=20
+      # Catches the email of the SMTP test (test/integration/mail-smtp.int.test.ts).
+      mailpit:
+        image: axllent/mailpit:v1.27
+        ports:
+          - 1025:1025
+          - 8025:8025
     env:
       NODE_ENV: test
       JWT_SECRET: ci-only-secret
@@ -73,8 +79,34 @@ jobs:
           exit 1
       - run: npm run test:integration
 
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NG_CLI_ANALYTICS: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      # The dashboard's types come from api/openapi.json (whose own test keeps it in step with
+      # the API); a stale schema.d.ts means someone forgot npm run api:types.
+      - name: Check the generated API types
+        run: |
+          npm run api:types
+          git diff --exit-code -- src/app/core/api/schema.d.ts
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
+
   repo:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: npx --yes prettier@3.10.2 --check README.md GLOSSARY.md docs web/README.md .github docker-compose.yml
+      - run: npx --yes prettier@3.10.2 --check README.md GLOSSARY.md docs .github docker-compose.yml

@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { createDb } from '../../src/db/knex.js';
 import { createLogger } from '../../src/logger.js';
+import { loggableUrl } from '../../src/middleware/request-logger.js';
 import { expectDocumented } from '../support/openapi.js';
 import { makeConfig } from './helpers.js';
 
@@ -124,5 +125,15 @@ describe('documentation', () => {
 
     expect((await request(app).get('/api/docs/swagger-ui.css')).status).toBe(200);
     expect((await request(app).get('/api/docs/index.html')).status).toBe(404);
+  });
+});
+
+describe('the request log', () => {
+  it('leaves out file-link signatures and phone tokens', () => {
+    expect(loggableUrl('/api/files/photos/12/a.jpg?exp=1764756000&sig=abc-_123')).toBe(
+      '/api/files/photos/12/a.jpg?exp=1764756000&sig=[redacted]',
+    );
+    expect(loggableUrl('/api/me/devices/phone%3AAPA91bxyz')).toBe('/api/me/devices/[redacted]');
+    expect(loggableUrl('/api/jobs?status=new')).toBe('/api/jobs?status=new');
   });
 });

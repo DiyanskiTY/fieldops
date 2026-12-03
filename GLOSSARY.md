@@ -28,9 +28,25 @@ The words FieldOps uses in code, API and docs. One meaning each; when a word cha
 
 **Shift**: the time a technician is working. Their location is shared only during a shift, and only the last position is kept, in memory.
 
-**Report**: the result of a done job: notes, photos, the customer's signature and the PDF sent to the customer.
+**Report**: the result of a done job: notes, photos, the customer's signature and the PDF sent to the customer. The PDF is made once and emailed once, after the job is done (ADR 7); the report records how far it got (`pdfUrl`, `emailedAt`, `emailError`), and a dispatcher can **resend** it.
 
-**Board**: the dispatcher's view of jobs grouped by status, where jobs are assigned by drag and drop.
+**Photo**: a picture the technician takes on site while the job is in progress. The app gives each one a `clientId` when it is taken, so an upload retried after a lost answer is stored once.
+
+**Signed link**: the URL of a job file (photo, signature, report PDF) that works without a login token until it expires, about an hour (ADR 6). The API returns fresh ones with every job.
+
+**Device**: a phone that gets a user's push notifications, known by its FCM registration token. It belongs to whoever signed in on it last.
+
+**Push notification**: a message on a technician's phone when they get a job, lose it, or a dispatcher changes or cancels it (`job.assigned`, `job.removed`, `job.changed`, `job.cancelled`).
+
+**Live update**: an event sent over Socket.IO the moment something happens: a job changed or removed, a technician moved, a shift started or ended. Dispatchers get all of them; a technician only those about their own jobs.
+
+**Position**: a technician's last reported location (latitude, longitude, accuracy), kept in memory during their shift and hidden once it is 10 minutes old (ADR 4).
+
+**Board**: the dispatcher's view of one day's jobs grouped by status, with the technicians above them. A job is assigned by dropping it on a technician, and taken back by dropping it on the New column.
+
+**Day**: what the board and the map show: the jobs whose time window overlaps one day, from local midnight to the next.
+
+**Stale position**: a technician's position that is more than 2 minutes old: the map shows it faded. After 10 minutes neither the API nor the map shows it.
 
 ## Code design
 
@@ -40,6 +56,10 @@ These follow the vocabulary of the `codebase-design` approach.
 
 **Interface**: everything a caller must know to use a module: types, rules, error modes. For the API's flows the interface is HTTP plus `api/openapi.json`, and the integration tests use exactly that.
 
-**Seam / port**: a place where an implementation can be swapped. FieldOps has one only where two implementations really exist: `Geocoder` (Nominatim, or a fake in tests), and later `PushSender` and `Mailer`.
+**Seam / port**: a place where an implementation can be swapped. FieldOps has one only where two implementations really exist: `Geocoder` (Nominatim, or a fake in tests), `Mailer` (SMTP, off, or a recording fake), `PushSender` (FCM, off, or a recording fake) and `LiveUpdates` (the Socket.IO hub, or nothing). In the dashboard: `LiveConnection` (Socket.IO, or a fake in the specs).
+
+**DispatchStore**: the dashboard's module that holds the day: its jobs, and the technicians with their shifts and positions. It merges loads, answers and live events so that nothing older replaces anything newer (ADR 8).
+
+**Job change listener**: told about every job change once it is committed (push notifications, live updates). A listener that fails is logged and never undoes the change.
 
 **Request schema**: the zod schema of one request body or query string (for example `JobCreate`). It validates the request, documents it in `openapi.json` and types it in the handler, so the three cannot drift (ADR 5).

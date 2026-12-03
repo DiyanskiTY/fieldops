@@ -12,6 +12,16 @@ interface LoggedRequest {
   remoteAddress?: string;
 }
 
+/**
+ * The URL as it may be logged: without what works as a credential when copied out of a log,
+ * the signature of a file link (sig=) and a phone's FCM token (/me/devices/<token>).
+ */
+export function loggableUrl(url: string): string {
+  return url
+    .replace(/([?&]sig=)[^&#]*/g, '$1[redacted]')
+    .replace(/(\/me\/devices\/)[^/?#]+/, '$1[redacted]');
+}
+
 /** One log line per request, with a request id that is also returned as X-Request-Id. */
 export function createRequestLogger(logger: Logger): HttpLogger {
   return pinoHttp({
@@ -29,7 +39,7 @@ export function createRequestLogger(logger: Logger): HttpLogger {
       req: ({ id, method, url, remoteAddress }: LoggedRequest): LoggedRequest => ({
         id,
         method,
-        url,
+        url: loggableUrl(url),
         remoteAddress,
       }),
       res: ({ statusCode }: { statusCode: number }) => ({ statusCode }),

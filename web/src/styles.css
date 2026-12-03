@@ -1,0 +1,76 @@
+/*
+ * Cascade layer order. PrimeNG puts its component styles in the "primeng" layer (see cssLayer in
+ * app.config.ts), between Tailwind's base and utilities layers. Preflight therefore cannot break
+ * PrimeNG components, and Tailwind utility classes can still override them. PrimeIcons goes into
+ * its own "icons" layer for the same reason: unlayered, its .pi rules would beat every utility.
+ * This statement must come first so it defines the order before any other stylesheet declares a
+ * layer.
+ */
+@layer theme, base, icons, primeng, components, utilities;
+
+@import 'tailwindcss';
+/* Tailwind utilities backed by the PrimeNG design tokens: bg-primary, text-muted-color, border-surface... */
+@import 'tailwindcss-primeui';
+@import 'primeicons/primeicons.css' layer(icons);
+
+/*
+ * The UI uses the light colour scheme for now. Adding the "app-dark" class to <html> switches both
+ * PrimeNG (darkModeSelector in app.config.ts) and Tailwind's dark: variant.
+ */
+@custom-variant dark (&:where(.app-dark, .app-dark *));
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html.app-dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply min-h-screen bg-surface-50 text-color antialiased dark:bg-surface-950;
+  }
+}
+
+/* Drag and drop on the board (Angular CDK). */
+@layer components {
+  .cdk-drag-preview {
+    @apply rounded-border shadow-lg;
+  }
+
+  .cdk-drag-placeholder {
+    @apply opacity-30;
+  }
+
+  .cdk-drag-animating,
+  .cdk-drop-list-dragging .cdk-drag:not(.cdk-drag-placeholder) {
+    transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+  }
+
+  /* A technician or the New column that would take the job being dragged. */
+  .technician-drop.cdk-drop-list-receiving,
+  .column-drop.cdk-drop-list-receiving {
+    @apply rounded-border outline-2 outline-offset-2 outline-primary outline-dashed;
+  }
+
+  .technician-drop.cdk-drop-list-dragging {
+    @apply bg-highlight;
+  }
+
+  /* A technician card keeps its shape: the dragged card's placeholder is not shown in it. */
+  .technician-drop .cdk-drag-placeholder {
+    display: none;
+  }
+}
+
+/* A technician on the map (map-page.ts): initials on a round badge, faded when the position is old. */
+@layer components {
+  .technician-marker {
+    @apply flex size-[34px] items-center justify-center rounded-full border-2 border-white bg-primary text-xs font-bold text-primary-contrast shadow-md;
+  }
+
+  .technician-marker--stale {
+    @apply bg-surface-500 opacity-70;
+  }
+}

@@ -1,5 +1,14 @@
+import { rm } from 'node:fs/promises';
+import path from 'node:path';
 import type { Knex } from 'knex';
+import sharp from 'sharp';
 import { insertedId } from '../../lib/db-errors.js';
+import {
+  createFileStore,
+  FILE_KINDS,
+  newFileRef,
+  storedPath,
+} from '../../modules/files/file-store.js';
 import { hashPassword } from '../../lib/password.js';
 import { addDays, zonedDay, zonedTime } from '../../lib/zoned-time.js';
 import { TRANSITIONS } from '../../modules/workflow/workflow.js';
@@ -38,6 +47,8 @@ const STEP_OFFSET_MINUTES: Record<JobAction | 'create', number> = {
 
 export interface DemoSeedOptions {
   demoPassword: string;
+  /** Where the job files go; the seed empties its photos, signatures and reports first. */
+  uploadDir: string;
   /** "Today" for the demo: jobs are placed on the day before, this day and the day after. */
   now?: Date;
 }
@@ -46,6 +57,14 @@ export interface DemoSeedSummary {
   users: number;
   customers: number;
   jobs: number;
+  reports: number;
+}
+
+/** A made-up signature: a stroke whose shape differs per job, as a transparent PNG. */
+function demoSignature(seed: number): Promise<Buffer> {
+  const y = (n: number) => 40 + ((seed * 37 + n * 53) % 120);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200"><path d="M30 ${y(1)} C 160 ${y(2)}, 220 ${y(3)}, 300 ${y(4)} S 470 ${y(5)}, 570 ${y(6)}" stroke="#1a1a2e" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
 /** The entry at an index the demo data refers to; a wrong index is a bug in demo-data.ts. */
@@ -67,6 +86,13 @@ const emailFor = (name: string) =>
  */
 export async function runDemoSeed(db: Knex, options: DemoSeedOptions): Promise<DemoSeedSummary> {
   const passwordHash = await hashPassword(options.demoPassword);
+  const files = createFileStore(options.uploadDir);
+  await Promise.all(
+    FILE_KINDS.map((kind) =>
+      rm(path.join(options.uploadDir, kind), { recursive: true, force: true }),
+    ),
+  );
+  let reports = 0;
   const now = options.now ?? new Date();
   const today = zonedDay(now, DEMO_TIME_ZONE);
 
@@ -140,6 +166,21 @@ export async function runDemoSeed(db: Knex, options: DemoSeedOptions): Promise<D
         status = to;
       }
       await trx('job_events').insert(events);
+
+      if (job.status === 'done') {
+        // Signed and emailed at completion; the PDF is made by the reports sweep (seed.ts).
+        const signature = newFileRef('signatures', jobId, 'png');
+        await files.save(signature, await demoSignature(jobId));
+        await trx('job_reports').insert({
+          job_id: jobId,
+          notes: job.notes ?? null,
+          signer_name: pick(DEMO_CUSTOMERS, job.customer).name,
+          signature_path: storedPath(signature),
+          completed_at: at('complete'),
+          emailed_at: at('complete'),
+        });
+        reports++;
+      }
     }
   });
 
@@ -147,5 +188,6 @@ export async function runDemoSeed(db: Knex, options: DemoSeedOptions): Promise<D
     users: 1 + DEMO_TECHNICIANS.length,
     customers: DEMO_CUSTOMERS.length,
     jobs: DEMO_JOBS.length,
+    reports,
   };
 }

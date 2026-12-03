@@ -31,6 +31,10 @@
     {
       "name": "Jobs",
       "description": "Jobs and their status workflow"
+    },
+    {
+      "name": "Field work",
+      "description": "Shifts and positions, push notifications, photos and the job files"
     }
   ],
   "security": [
@@ -743,6 +747,550 @@
           }
         }
       }
+    },
+    "/me/shift/start": {
+      "post": {
+        "operationId": "startShift",
+        "summary": "Start my shift",
+        "description": "Technicians. Positions are shared, and shown to dispatchers, only during a shift.",
+        "tags": [
+          "Field work"
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/me/shift/stop": {
+      "post": {
+        "operationId": "stopShift",
+        "summary": "End my shift",
+        "description": "Technicians. The last position is forgotten at once.",
+        "tags": [
+          "Field work"
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/me/location": {
+      "put": {
+        "operationId": "reportLocation",
+        "summary": "Share my position",
+        "description": "Technicians, during a shift. Only the last position is kept, in memory; it is hidden once it is 10 minutes old.",
+        "tags": [
+          "Field work"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationReading"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "CONFLICT: the shift has not started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/me/devices/{token}": {
+      "put": {
+        "operationId": "registerDevice",
+        "summary": "Get push notifications on this phone",
+        "description": "The phone belongs to whoever signed in on it last.",
+        "tags": [
+          "Field work"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "The FCM registration token of the phone (URL-encoded).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9:_-]{20,512}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unregisterDevice",
+        "summary": "Stop push notifications on this phone (sign-out)",
+        "tags": [
+          "Field work"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "The FCM registration token of the phone (URL-encoded).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9:_-]{20,512}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/jobs/{id}/photos": {
+      "post": {
+        "operationId": "addJobPhoto",
+        "summary": "Add a photo to a job in progress",
+        "description": "The technician on the job. Stored as a JPEG of at most 1600 px, without metadata. 201 for a new photo, 200 when the clientId was already stored.",
+        "tags": [
+          "Field work"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                    "description": "A UUID the app makes when the photo is taken; a retried upload is stored once."
+                  },
+                  "takenAt": {
+                    "description": "When the photo was taken.",
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "photo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "JPEG, PNG, WebP or HEIC, at most 10 MB."
+                  }
+                },
+                "required": [
+                  "clientId",
+                  "takenAt",
+                  "photo"
+                ],
+                "additionalProperties": false
+              },
+              "encoding": {
+                "photo": {
+                  "contentType": "image/jpeg, image/png, image/webp, image/heic"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Already stored under this clientId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobPhoto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobPhoto"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "INVALID_TRANSITION: the job is not in progress; CONFLICT: clientId used for another job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/jobs/{id}/complete": {
+      "post": {
+        "operationId": "completeJob",
+        "summary": "Complete a job with the customer’s signature",
+        "description": "The technician on the job, while it is in progress. The report PDF is made and emailed to the customer before the answer; when that fails the job is still done and report.emailError says why.",
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "signerName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Who signed: the customer or their representative."
+                  },
+                  "notes": {
+                    "description": "The work done, for the report.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 4000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "opId": {
+                    "description": "A UUID the client makes for this change. Sending the same request again returns the job without applying the change twice.",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$"
+                  },
+                  "expectedUpdatedAt": {
+                    "description": "The job's updatedAt as the client last saw it; a newer one on the server gives 409 STALE_JOB.",
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "signature": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The signature as a PNG, at most 1 MB."
+                  }
+                },
+                "required": [
+                  "signerName",
+                  "signature"
+                ],
+                "additionalProperties": false
+              },
+              "encoding": {
+                "signature": {
+                  "contentType": "image/png"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The done job, with its report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "INVALID_TRANSITION: the job is not in progress; STALE_JOB: changed since expectedUpdatedAt; CONFLICT: opId used for another change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/jobs/{id}/report/resend": {
+      "post": {
+        "operationId": "resendJobReport",
+        "summary": "Email the report to the customer again",
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job; report.emailError says if it failed again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "CONFLICT: the job has no report (it is not done)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/files/{kind}/{jobId}/{name}": {
+      "get": {
+        "operationId": "getJobFile",
+        "summary": "A photo, signature or report PDF",
+        "description": "Public: the links the API returns carry a signature and an expiry (exp, sig) instead of a login token, so <img> tags can use them.",
+        "tags": [
+          "Field work"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "What the file is.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "photos",
+                "signatures",
+                "reports"
+              ]
+            }
+          },
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "description": "The job.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The file.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "required": true,
+            "description": "When the link expires (Unix seconds).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "description": "The link’s signature.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "image/jpeg"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "image/png"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/pdf"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN: the link is not valid or has expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -934,6 +1482,80 @@
           }
         }
       },
+      "Technician": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role",
+          "onShift",
+          "position"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "dispatcher",
+              "technician"
+            ]
+          },
+          "onShift": {
+            "type": "boolean"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "lat",
+                  "lng",
+                  "accuracy",
+                  "at"
+                ],
+                "properties": {
+                  "lat": {
+                    "type": "number"
+                  },
+                  "lng": {
+                    "type": "number"
+                  },
+                  "accuracy": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last position during the shift; null off shift or once it is 10 minutes old."
+          }
+        }
+      },
       "TechnicianList": {
         "type": "object",
         "additionalProperties": false,
@@ -944,8 +1566,132 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/User"
+              "$ref": "#/components/schemas/Technician"
             }
+          }
+        }
+      },
+      "LocationReading": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "accuracy": {
+            "description": "Accuracy radius in metres, as the phone reports it.",
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "additionalProperties": false
+      },
+      "JobPhoto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "url",
+          "takenAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "url": {
+            "type": "string",
+            "description": "A signed link that works without a login token until it expires."
+          },
+          "takenAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "JobReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "signerName",
+          "notes",
+          "completedAt",
+          "signatureUrl",
+          "pdfUrl",
+          "emailedAt",
+          "emailError"
+        ],
+        "properties": {
+          "signerName": {
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "signatureUrl": {
+            "type": "string"
+          },
+          "pdfUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the PDF is made."
+          },
+          "emailedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "emailError": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the email to the customer was not sent."
           }
         }
       },
@@ -1449,7 +2195,9 @@
           "createdAt",
           "updatedAt",
           "allowedActions",
-          "events"
+          "events",
+          "photos",
+          "report"
         ],
         "properties": {
           "id": {
@@ -1591,6 +2339,23 @@
             "items": {
               "$ref": "#/components/schemas/JobEvent"
             }
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobPhoto"
+            }
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobReport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the job is done."
           }
         }
       },
@@ -1861,7 +2626,17 @@
         }
       },
       "UnsupportedMediaType": {
-        "description": "UNSUPPORTED_MEDIA_TYPE: the body must be JSON",
+        "description": "UNSUPPORTED_MEDIA_TYPE: the body must be JSON (multipart/form-data for uploads)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "PAYLOAD_TOO_LARGE: the file is too large",
         "content": {
           "application/json": {
             "schema": {

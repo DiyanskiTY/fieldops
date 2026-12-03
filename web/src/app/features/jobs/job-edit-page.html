@@ -1,0 +1,179 @@
+<a
+  [routerLink]="editing() ? ['/jobs', id()] : '/board'"
+  class="mb-4 inline-flex items-center gap-1.5 self-start rounded-border text-sm text-muted-color hover:text-color focus-visible:outline-2 focus-visible:outline-primary"
+>
+  <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i> {{ editing() ? 'Job' : 'Board' }}
+</a>
+
+<section aria-labelledby="job-form-heading" class="max-w-2xl">
+  <h1 id="job-form-heading" class="mb-6 text-2xl font-semibold text-color">
+    {{ editing() ? 'Edit job' : 'New job' }}
+  </h1>
+
+  @if (loadError(); as error) {
+    <p-message severity="error" styleClass="mb-4" data-testid="load-error">{{
+      error.message
+    }}</p-message>
+  }
+  @if (!editable()) {
+    <p-message severity="warn" styleClass="mb-4">
+      This job can no longer be edited: it is
+      {{ original()?.status === 'done' ? 'done' : 'cancelled' }}.
+    </p-message>
+  }
+  @if (stale()) {
+    <p-message severity="warn" styleClass="mb-4" data-testid="stale">
+      <span class="flex flex-wrap items-center gap-3">
+        Someone else changed this job while you were editing it. Load it again to see their changes;
+        yours are not saved.
+        <p-button label="Load it again" size="small" [text]="true" (onClick)="reload()" />
+      </span>
+    </p-message>
+  }
+  @for (message of formErrors(); track message) {
+    <p-message severity="error" styleClass="mb-4" role="alert">{{ message }}</p-message>
+  }
+
+  <form
+    [formGroup]="form"
+    (ngSubmit)="save()"
+    novalidate
+    class="flex flex-col gap-5 rounded-border border border-surface bg-surface-0 p-6"
+  >
+    <div class="flex flex-col gap-1.5">
+      <label for="job-customer" class="text-sm font-medium text-color">Customer</label>
+      <p-select
+        inputId="job-customer"
+        formControlName="customerId"
+        [options]="customerOptions()"
+        optionLabel="label"
+        optionValue="id"
+        [filter]="true"
+        filterBy="label"
+        placeholder="Choose a customer"
+        appendTo="body"
+        styleClass="w-full"
+        [attr.aria-invalid]="showError('customerId')"
+      />
+      @if (showError('customerId')) {
+        <small class="text-red-700">
+          {{ form.controls.customerId.getError('server') ?? 'Choose the customer.' }}
+        </small>
+      }
+      <small class="text-muted-color">
+        Not in the list?
+        <a routerLink="/customers" class="text-primary hover:underline">Add the customer</a> first.
+      </small>
+    </div>
+
+    <div class="flex flex-col gap-1.5">
+      <label for="job-title" class="text-sm font-medium text-color">Title</label>
+      <input
+        pInputText
+        id="job-title"
+        formControlName="title"
+        [maxlength]="limits.title"
+        placeholder="e.g. Boiler annual service"
+        [attr.aria-invalid]="showError('title')"
+      />
+      @if (showError('title')) {
+        <small class="text-red-700">
+          @if (form.controls.title.getError('server'); as message) {
+            {{ message }}
+          } @else if (form.controls.title.hasError('maxlength')) {
+            Use at most {{ limits.title }} characters.
+          } @else {
+            Enter a title.
+          }
+        </small>
+      }
+    </div>
+
+    <div class="grid gap-5 sm:grid-cols-2">
+      <div class="flex flex-col gap-1.5">
+        <label for="job-start" class="text-sm font-medium text-color">From</label>
+        <p-datepicker
+          inputId="job-start"
+          formControlName="windowStart"
+          [showTime]="true"
+          hourFormat="24"
+          dateFormat="dd M yy"
+          [stepMinute]="15"
+          [showIcon]="true"
+          appendTo="body"
+          styleClass="w-full"
+        />
+        @if (showError('windowStart')) {
+          <small class="text-red-700">
+            {{ form.controls.windowStart.getError('server') ?? 'Choose when the window starts.' }}
+          </small>
+        }
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label for="job-end" class="text-sm font-medium text-color">To</label>
+        <p-datepicker
+          inputId="job-end"
+          formControlName="windowEnd"
+          [showTime]="true"
+          hourFormat="24"
+          dateFormat="dd M yy"
+          [stepMinute]="15"
+          [showIcon]="true"
+          appendTo="body"
+          styleClass="w-full"
+        />
+        @if (showError('windowEnd')) {
+          <small class="text-red-700">
+            {{ form.controls.windowEnd.getError('server') ?? 'Choose when the window ends.' }}
+          </small>
+        } @else if (windowOrderError()) {
+          <small class="text-red-700" data-testid="window-order"
+            >The window must end after it starts.</small
+          >
+        }
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-1.5">
+      <span id="job-priority-label" class="text-sm font-medium text-color">Priority</span>
+      <p-selectbutton
+        formControlName="priority"
+        [options]="priorities"
+        optionLabel="label"
+        optionValue="value"
+        [allowEmpty]="false"
+        ariaLabelledBy="job-priority-label"
+      />
+    </div>
+
+    <div class="flex flex-col gap-1.5">
+      <label for="job-description" class="text-sm font-medium text-color">
+        Description <span class="font-normal text-muted-color">(optional)</span>
+      </label>
+      <textarea
+        pTextarea
+        id="job-description"
+        formControlName="description"
+        rows="4"
+        [maxlength]="limits.description"
+        placeholder="What the technician needs to know"
+      ></textarea>
+    </div>
+
+    <div class="flex justify-end gap-2 border-t border-surface pt-5">
+      <p-button
+        label="Cancel"
+        severity="secondary"
+        [text]="true"
+        [routerLink]="editing() ? ['/jobs', id()] : '/board'"
+      />
+      <p-button
+        type="submit"
+        [label]="editing() ? 'Save' : 'Create job'"
+        icon="pi pi-check"
+        [loading]="saving()"
+        [disabled]="saving() || !editable()"
+      />
+    </div>
+  </form>
+</section>

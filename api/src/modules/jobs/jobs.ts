@@ -1,65 +1,35 @@
 import type { Knex } from 'knex';
-import type { JobEventKind, JobEventRow, JobPriority, JobRow, JobStatus } from '../../db/types.js';
+import type { JobEventKind, JobEventRow, JobPriority, JobRow } from '../../db/types.js';
 import { insertedId, isDuplicateKeyError } from '../../lib/db-errors.js';
 import { conflict, forbidden, HttpError, notFound, validationError } from '../../lib/http-error.js';
 import type { Logger } from '../../logger.js';
 import type { AuthUser } from '../auth/require-auth.js';
 import { activeUsers } from '../auth/users.js';
+import { newFileRef, storedPath, type FileRef, type FileStore } from '../files/file-store.js';
 import {
   allowedActions,
   decide,
   type Actor,
   type Command,
   type Decision,
-  type JobCapability,
 } from '../workflow/workflow.js';
+import { viewAs, type JobDetailDto, type JobSummaryDto, type JobViews } from './job-views.js';
 
-export interface JobSummaryDto {
-  id: number;
-  title: string;
-  description: string | null;
-  status: JobStatus;
-  priority: JobPriority;
-  windowStart: string;
-  windowEnd: string;
-  customer: {
-    id: number;
-    name: string;
-    phone: string | null;
-    address: string;
-    lat: number;
-    lng: number;
-  };
-  technician: { id: number; name: string } | null;
-  createdAt: string;
-  /** Send back as expectedUpdatedAt to make a change only if nobody changed the job since. */
-  updatedAt: string;
-  /** What the signed-in user can do with the job now (the workflow's answer). */
-  allowedActions: JobCapability[];
-}
+export type {
+  JobDetailDto,
+  JobEventDto,
+  JobFilter,
+  JobPhotoDto,
+  JobReportDto,
+  JobSummaryDto,
+} from './job-views.js';
+export { createJobViews, MAX_LIST_SIZE, viewAs } from './job-views.js';
 
-export interface JobEventDto {
-  id: number;
-  kind: JobEventKind;
-  fromStatus: JobStatus | null;
-  toStatus: JobStatus;
-  user: { id: number; name: string };
-  technician: { id: number; name: string } | null;
-  note: string | null;
-  createdAt: string;
-}
-
-export interface JobDetailDto extends JobSummaryDto {
-  events: JobEventDto[];
-}
-
-export interface JobFilter {
-  status?: JobStatus[];
-  technicianId?: number;
-  /** Jobs whose time window overlaps [from, to). */
-  from?: Date;
-  to?: Date;
-}
+/*
+ * Changes to jobs: create, edit, and the status changes of the workflow, each in one
+ * transaction with the job's row locked, recorded in the job's history and announced to the
+ * listeners once committed. The read side is in job-views.ts.
+ */
 
 export interface JobInput {
   customerId: number;
@@ -82,6 +52,14 @@ export interface ActOptions extends UpdateOptions {
   note?: string | null;
 }
 
+/** What the customer signed when the job was done. */
+export interface Completion {
+  signerName: string;
+  notes: string | null;
+  /** The signature as a PNG, already checked and re-encoded. */
+  signature: Buffer;
+}
+
 /** Told about a change after it is committed (live dashboards, push notifications). */
 export interface JobChange {
   /** The job as a dispatcher sees it; use viewAs() for another user. */
@@ -93,11 +71,7 @@ export interface JobChange {
 /** May be async; a failure is logged and never fails the change, which is already committed. */
 export type JobChangeListener = (change: JobChange) => void | Promise<void>;
 
-export interface Jobs {
-  /** Technicians only ever see the jobs assigned to them. 400 when more than MAX_LIST_SIZE match. */
-  list(filter: JobFilter, actor: AuthUser): Promise<JobSummaryDto[]>;
-  /** 404 for a job the actor may not see. */
-  get(id: number, actor: AuthUser): Promise<JobDetailDto>;
+export interface Jobs extends JobViews {
   /** Dispatchers only. */
   create(input: JobInput, actor: AuthUser): Promise<JobDetailDto>;
   /** Dispatchers only, while the job is open. */
@@ -109,98 +83,24 @@ export interface Jobs {
   ): Promise<JobDetailDto>;
   /** Applies one workflow command atomically and records it in the job's history. */
   act(id: number, command: Command, actor: AuthUser, options?: ActOptions): Promise<JobDetailDto>;
+  /** The complete command, with the customer's signature stored in the same transaction. */
+  complete(
+    id: number,
+    completion: Completion,
+    actor: AuthUser,
+    options?: ActOptions,
+  ): Promise<JobDetailDto>;
 }
 
 export interface JobsDeps {
   db: Knex;
   logger: Logger;
+  views: JobViews;
+  files: FileStore;
   listeners?: readonly JobChangeListener[];
 }
 
-/** Most jobs one list returns; more matches ask the client for a narrower window. */
-export const MAX_LIST_SIZE = 1000;
-
-interface SummaryRow extends JobRow {
-  customer_name: string;
-  customer_phone: string | null;
-  customer_address: string;
-  customer_lat: number;
-  customer_lng: number;
-  technician_name: string | null;
-}
-
-interface EventRow extends JobEventRow {
-  user_name: string;
-  technician_name: string | null;
-}
-
 const DISPATCHER_VIEW: Actor = { id: 0, role: 'dispatcher' };
-
-/** The same job as another user sees it: only allowedActions depends on the viewer. */
-export function viewAs<T extends JobSummaryDto>(job: T, viewer: Actor): T {
-  const state = { status: job.status, technicianId: job.technician?.id ?? null };
-  return { ...job, allowedActions: allowedActions(state, viewer) };
-}
-
-/** A user joined by a nullable foreign key: both columns are set, or neither. */
-function person(id: number | null, name: string | null): { id: number; name: string } | null {
-  return id === null || name === null ? null : { id, name };
-}
-
-function toSummary(row: SummaryRow, viewer: Actor): JobSummaryDto {
-  return {
-    id: row.id,
-    title: row.title,
-    description: row.description,
-    status: row.status,
-    priority: row.priority,
-    windowStart: row.window_start.toISOString(),
-    windowEnd: row.window_end.toISOString(),
-    customer: {
-      id: row.customer_id,
-      name: row.customer_name,
-      phone: row.customer_phone,
-      address: row.customer_address,
-      lat: row.customer_lat,
-      lng: row.customer_lng,
-    },
-    technician: person(row.technician_id, row.technician_name),
-    createdAt: row.created_at.toISOString(),
-    updatedAt: row.updated_at.toISOString(),
-    allowedActions: allowedActions({ status: row.status, technicianId: row.technician_id }, viewer),
-  };
-}
-
-function toEventDto(row: EventRow): JobEventDto {
-  return {
-    id: row.id,
-    kind: row.kind,
-    fromStatus: row.from_status,
-    toStatus: row.to_status,
-    user: { id: row.user_id, name: row.user_name },
-    technician: person(row.technician_id, row.technician_name),
-    note: row.note,
-    createdAt: row.created_at.toISOString(),
-  };
-}
-
-/** Jobs with their customer and technician, limited to what the actor may see. */
-function visibleJobs(db: Knex, actor: Actor) {
-  const query = db<SummaryRow>('jobs as j')
-    .join('customers as c', 'c.id', 'j.customer_id')
-    .leftJoin('users as t', 't.id', 'j.technician_id')
-    .select<SummaryRow[]>(
-      'j.*',
-      'c.name as customer_name',
-      'c.phone as customer_phone',
-      'c.address as customer_address',
-      'c.lat as customer_lat',
-      'c.lng as customer_lng',
-      't.name as technician_name',
-    );
-  if (actor.role === 'technician') query.where('j.technician_id', actor.id);
-  return query;
-}
 
 /**
  * updated_at strictly increases with every change, even two in the same millisecond, so a
@@ -239,7 +139,10 @@ function requireDispatcher(actor: Actor): void {
   if (actor.role !== 'dispatcher') throw forbidden('Only a dispatcher can create or edit jobs');
 }
 
-export function createJobs({ db, logger, listeners = [] }: JobsDeps): Jobs {
+/** Lets a status change write more rows in its transaction (the report of a completion). */
+type AlsoInTransaction = (trx: Knex.Transaction, job: JobRow) => Promise<void>;
+
+export function createJobs({ db, logger, views, files, listeners = [] }: JobsDeps): Jobs {
   async function lockJob(trx: Knex.Transaction, id: number, actor: Actor): Promise<JobRow> {
     const row = await trx<JobRow>('jobs').where({ id }).forUpdate().first();
     if (!row || (actor.role === 'technician' && row.technician_id !== actor.id)) {
@@ -284,18 +187,6 @@ export function createJobs({ db, logger, listeners = [] }: JobsDeps): Jobs {
     return true;
   }
 
-  async function get(id: number, actor: Actor): Promise<JobDetailDto> {
-    const row = await visibleJobs(db, actor).where('j.id', id).first();
-    if (!row) throw notFound(`Job ${id} does not exist`);
-    const events = await db('job_events as e')
-      .join('users as u', 'u.id', 'e.user_id')
-      .leftJoin('users as t', 't.id', 'e.technician_id')
-      .where('e.job_id', id)
-      .orderBy('e.id')
-      .select<EventRow[]>('e.*', 'u.name as user_name', 't.name as technician_name');
-    return { ...toSummary(row, actor), events: events.map(toEventDto) };
-  }
-
   /** Reads the committed job back and tells the listeners; a failing listener is only logged. */
   async function afterChange(
     id: number,
@@ -303,8 +194,8 @@ export function createJobs({ db, logger, listeners = [] }: JobsDeps): Jobs {
     kind: JobChange['kind'],
     previousTechnicianId: number | null,
   ): Promise<JobDetailDto> {
-    const job = await get(id, actor);
-    const { events: _events, ...summary } = job;
+    const job = await views.get(id, actor);
+    const { events: _events, photos: _photos, report: _report, ...summary } = job;
     const change: JobChange = { job: viewAs(summary, DISPATCHER_VIEW), kind, previousTechnicianId };
     for (const listener of listeners) {
       Promise.resolve()
@@ -316,28 +207,61 @@ export function createJobs({ db, logger, listeners = [] }: JobsDeps): Jobs {
     return job;
   }
 
-  return {
-    async list(filter, actor) {
-      const query = visibleJobs(db, actor)
-        .orderBy([{ column: 'j.window_start' }, { column: 'j.id' }])
-        .limit(MAX_LIST_SIZE + 1);
-      if (filter.status) query.whereIn('j.status', filter.status);
-      if (filter.technicianId !== undefined) query.where('j.technician_id', filter.technicianId);
-      if (filter.from) query.where('j.window_end', '>', filter.from);
-      if (filter.to) query.where('j.window_start', '<', filter.to);
-      const rows = await query;
-      if (rows.length > MAX_LIST_SIZE) {
-        throw validationError([
-          {
-            field: 'from',
-            message: `more than ${MAX_LIST_SIZE} jobs match; narrow the time window with from and to`,
-          },
-        ]);
-      }
-      return rows.map((row) => toSummary(row, actor));
-    },
+  async function apply(
+    id: number,
+    command: Command,
+    actor: Actor,
+    { opId, expectedUpdatedAt, note }: ActOptions,
+    alsoInTransaction?: AlsoInTransaction,
+  ): Promise<JobDetailDto> {
+    let applied: { previousTechnicianId: number | null } | null;
+    try {
+      applied = await db.transaction(async (trx) => {
+        // The lock comes first: a request with the same opId waits here for the first one.
+        const row = await lockJob(trx, id, actor);
+        if (await alreadyApplied(trx, opId, id, command, actor)) return null;
+        checkNotStale(row, expectedUpdatedAt);
+        const decision = decide(
+          { status: row.status, technicianId: row.technician_id },
+          command,
+          actor,
+        );
+        if (!decision.ok) throw refuse(decision, id);
+        if (command.action === 'assign') await assertTechnician(trx, command.technicianId);
 
-    get,
+        await trx('jobs')
+          .where({ id })
+          .update({
+            status: decision.to,
+            technician_id: decision.technicianId,
+            updated_at: touch(trx),
+          });
+        await trx('job_events').insert({
+          job_id: id,
+          kind: command.action,
+          from_status: row.status,
+          to_status: decision.to,
+          user_id: actor.id,
+          technician_id: command.action === 'assign' ? command.technicianId : null,
+          note: note ?? null,
+          client_op_id: opId ?? null,
+        });
+        await alsoInTransaction?.(trx, row);
+        return { previousTechnicianId: row.technician_id };
+      });
+    } catch (error) {
+      // The same opId on two different jobs at the same moment: the unique index stops one.
+      if (isDuplicateKeyError(error))
+        throw conflict('This opId was already used for another change');
+      throw error;
+    }
+    // A replay: the first request made (and announced) the change.
+    if (applied === null) return views.get(id, actor);
+    return afterChange(id, actor, command.action, applied.previousTechnicianId);
+  }
+
+  return {
+    ...views,
 
     async create(input, actor) {
       requireDispatcher(actor);
@@ -399,51 +323,28 @@ export function createJobs({ db, logger, listeners = [] }: JobsDeps): Jobs {
       return afterChange(id, actor, 'edit', previousTechnicianId);
     },
 
-    async act(id, command, actor, options = {}) {
-      const { opId, expectedUpdatedAt, note } = options;
-      let applied: { previousTechnicianId: number | null } | null;
-      try {
-        applied = await db.transaction(async (trx) => {
-          // The lock comes first: a request with the same opId waits here for the first one.
-          const row = await lockJob(trx, id, actor);
-          if (await alreadyApplied(trx, opId, id, command, actor)) return null;
-          checkNotStale(row, expectedUpdatedAt);
-          const decision = decide(
-            { status: row.status, technicianId: row.technician_id },
-            command,
-            actor,
-          );
-          if (!decision.ok) throw refuse(decision, id);
-          if (command.action === 'assign') await assertTechnician(trx, command.technicianId);
+    act: (id, command, actor, options = {}) => apply(id, command, actor, options),
 
-          await trx('jobs')
-            .where({ id })
-            .update({
-              status: decision.to,
-              technician_id: decision.technicianId,
-              updated_at: touch(trx),
-            });
-          await trx('job_events').insert({
+    async complete(id, { signerName, notes, signature }, actor, options = {}) {
+      // Written only once the change is known to apply, and removed again if it then fails.
+      let written: FileRef | null = null;
+      try {
+        return await apply(id, { action: 'complete' }, actor, options, async (trx) => {
+          const file = newFileRef('signatures', id, 'png');
+          await files.save(file, signature);
+          written = file;
+          await trx('job_reports').insert({
             job_id: id,
-            kind: command.action,
-            from_status: row.status,
-            to_status: decision.to,
-            user_id: actor.id,
-            technician_id: command.action === 'assign' ? command.technicianId : null,
-            note: note ?? null,
-            client_op_id: opId ?? null,
+            notes,
+            signer_name: signerName,
+            signature_path: storedPath(file),
+            completed_at: new Date(),
           });
-          return { previousTechnicianId: row.technician_id };
         });
       } catch (error) {
-        // The same opId on two different jobs at the same moment: the unique index stops one.
-        if (isDuplicateKeyError(error))
-          throw conflict('This opId was already used for another change');
+        if (written) await files.remove(written);
         throw error;
       }
-      // A replay: the first request made (and announced) the change.
-      if (applied === null) return get(id, actor);
-      return afterChange(id, actor, command.action, applied.previousTechnicianId);
     },
   };
 }

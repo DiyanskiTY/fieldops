@@ -40,3 +40,7 @@ android/app/google-services.json
 *.aab
 *.jks
 *.keystore
+
+# Firebase service account (FIREBASE_SERVICE_ACCOUNT_FILE): a secret
+*service-account*.json
+*firebase-adminsdk*.json

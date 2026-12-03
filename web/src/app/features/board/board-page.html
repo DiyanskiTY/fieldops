@@ -1,0 +1,132 @@
+<div cdkDropListGroup class="flex flex-col gap-5">
+  <header class="flex flex-wrap items-center gap-x-4 gap-y-3">
+    <h1 class="text-2xl font-semibold text-color">Board</h1>
+
+    <div class="flex items-center gap-1" role="group" aria-label="Day">
+      <p-button
+        icon="pi pi-chevron-left"
+        ariaLabel="Previous day"
+        [text]="true"
+        severity="secondary"
+        size="small"
+        (onClick)="moveDay(-1)"
+      />
+      <span
+        class="min-w-56 text-center text-sm font-medium text-color"
+        data-testid="day"
+        aria-live="polite"
+      >
+        {{ dayLabel() }}
+      </span>
+      <p-button
+        icon="pi pi-chevron-right"
+        ariaLabel="Next day"
+        [text]="true"
+        severity="secondary"
+        size="small"
+        (onClick)="moveDay(1)"
+      />
+      @if (!isToday()) {
+        <p-button label="Today" [text]="true" size="small" (onClick)="showToday()" />
+      }
+    </div>
+
+    <span class="ml-auto flex items-center gap-2 text-sm text-muted-color">
+      <p-toggleswitch
+        inputId="show-cancelled"
+        [ngModel]="showCancelled()"
+        (ngModelChange)="showCancelled.set($event)"
+      />
+      <label for="show-cancelled">Show cancelled ({{ cancelledCount() }})</label>
+    </span>
+  </header>
+
+  @if (store.error(); as error) {
+    <p-message severity="error" data-testid="board-error">
+      <span class="flex flex-wrap items-center gap-3">
+        The board could not be loaded: {{ error.message }}
+        <p-button label="Try again" size="small" [text]="true" (onClick)="store.reload()" />
+      </span>
+    </p-message>
+  }
+
+  <section aria-labelledby="technicians-heading">
+    <h2 id="technicians-heading" class="mb-2 text-sm font-semibold text-muted-color">
+      Technicians
+      <span class="font-normal"
+        >· drop a job on a technician to assign it, or assign it on the job’s page</span
+      >
+    </h2>
+    <ul class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
+      @for (technician of store.technicians(); track technician.id) {
+        <li
+          cdkDropList
+          cdkDropListSortingDisabled
+          [cdkDropListData]="technician"
+          [cdkDropListEnterPredicate]="canAssign"
+          (cdkDropListDropped)="dropOnTechnician($event)"
+          class="technician-drop rounded-border border border-surface bg-surface-0 px-3 py-2.5"
+          [attr.data-testid]="'technician-' + technician.id"
+        >
+          <p class="font-medium text-color">{{ technician.name }}</p>
+          <p class="flex items-center gap-1.5 text-xs text-muted-color">
+            <span
+              class="size-2 rounded-full"
+              [class.bg-green-600]="technician.onShift"
+              [class.bg-surface-300]="!technician.onShift"
+              aria-hidden="true"
+            ></span>
+            {{ technician.onShift ? 'On shift' : 'Off shift' }} · {{ openJobsLabel(technician) }}
+          </p>
+        </li>
+      } @empty {
+        <li class="text-sm text-muted-color">No active technicians.</li>
+      }
+    </ul>
+  </section>
+
+  <section aria-label="Jobs by status" class="overflow-x-auto pb-2">
+    <div
+      class="grid gap-3"
+      [style.grid-template-columns]="'repeat(' + columns().length + ', minmax(0, 1fr))'"
+      [style.min-width]="columns().length * 15 + 'rem'"
+    >
+      @for (column of columns(); track column.status) {
+        <div class="flex flex-col rounded-border bg-surface-100 p-2">
+          <h2
+            class="mb-2 flex items-center justify-between px-1 text-sm font-semibold text-color"
+            [id]="'column-heading-' + column.status"
+          >
+            {{ statusLabels[column.status] }}
+            <span class="rounded-full bg-surface-200 px-2 text-xs font-medium">{{
+              column.jobs.length
+            }}</span>
+          </h2>
+          <ul
+            cdkDropList
+            cdkDropListSortingDisabled
+            [cdkDropListData]="column.status"
+            [cdkDropListEnterPredicate]="column.status === 'new' ? canUnassign : noDrop"
+            (cdkDropListDropped)="dropOnNew($event)"
+            class="column-drop flex min-h-24 flex-1 flex-col gap-2"
+            [attr.aria-labelledby]="'column-heading-' + column.status"
+            [attr.data-testid]="'column-' + column.status"
+          >
+            @for (job of column.jobs; track job.id) {
+              <li
+                cdkDrag
+                [cdkDragData]="job"
+                [cdkDragDisabled]="!canDrag(job)"
+                [class.cursor-grab]="canDrag(job)"
+              >
+                <app-job-card [job]="job" [pending]="store.pending().has(job.id)" />
+              </li>
+            } @empty {
+              <li class="px-2 py-6 text-center text-xs text-muted-color">No jobs</li>
+            }
+          </ul>
+        </div>
+      }
+    </div>
+  </section>
+</div>

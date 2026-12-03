@@ -1,8 +1,10 @@
-import { createApp } from './app.js';
+import { createApp, createAuthentication } from './app.js';
 import { loadConfig, type Config } from './config.js';
 import { createDb } from './db/knex.js';
 import { withTimeout } from './lib/with-timeout.js';
 import { createLogger } from './logger.js';
+import { createSocketHub } from './modules/realtime/socket-hub.js';
+import { createReports } from './modules/reports/reports.js';
 import { APP_VERSION } from './version.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -17,20 +19,40 @@ try {
 
 const logger = createLogger(config);
 const db = createDb(config);
-const app = createApp({ config, db, logger });
+const hub = createSocketHub({
+  authenticate: createAuthentication(config, db).authenticate,
+  logger,
+  corsOrigins: config.corsOrigins,
+});
+const reports = createReports({ db, config, logger });
+const app = createApp({ config, db, logger, live: hub, reports });
 
 const server = app.listen(config.port, (error?: Error) => {
   if (error) {
     logger.fatal({ err: error }, `Could not listen on port ${config.port}`);
     process.exit(1);
   }
-  logger.info({ port: config.port, env: config.nodeEnv, version: APP_VERSION }, 'API listening');
+  logger.info(
+    {
+      port: config.port,
+      env: config.nodeEnv,
+      version: APP_VERSION,
+      email: config.mail.smtpUrl ? 'on' : 'off',
+      push: config.push.serviceAccountFile ? 'on' : 'off',
+    },
+    'API listening',
+  );
   // Not fatal: the API starts without a database and reports "degraded" on /api/health.
   withTimeout(db.raw('SELECT 1'), 5_000, 'Database connection check').then(
-    () => logger.info({ database: config.db.database }, 'Database reachable'),
+    () => {
+      logger.info({ database: config.db.database }, 'Database reachable');
+      // Reports an earlier run left unfinished (no PDF yet, or the email not tried).
+      void reports.retryPending();
+    },
     (dbError: unknown) => logger.warn({ err: dbError }, 'Database not reachable yet'),
   );
 });
+hub.attach(server);
 
 let shuttingDown = false;
 
@@ -42,16 +64,18 @@ function shutdown(signal: NodeJS.Signals): void {
     logger.error('Graceful shutdown timed out, forcing exit');
     process.exit(1);
   }, SHUTDOWN_TIMEOUT_MS).unref();
-  server.close((closeError) => {
-    db.destroy().then(
-      () => process.exit(closeError ? 1 : 0),
-      (dbError: unknown) => {
-        logger.error({ err: dbError }, 'Error while closing the database pool');
+  // Disconnects the live clients and closes the HTTP server; in-flight requests finish first.
+  server.closeIdleConnections();
+  hub
+    .close()
+    .then(() => db.destroy())
+    .then(
+      () => process.exit(0),
+      (closeError: unknown) => {
+        logger.error({ err: closeError }, 'Error while shutting down');
         process.exit(1);
       },
     );
-  });
-  server.closeIdleConnections();
 }
 
 process.once('SIGINT', shutdown);

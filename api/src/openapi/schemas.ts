@@ -9,6 +9,7 @@ import { API_ERROR_CODES } from '../lib/http-error.js';
 import { LoginRequest } from '../modules/auth/auth.router.js';
 import { CustomerCreate, CustomerUpdate } from '../modules/customers/customers.router.js';
 import { JobActionRequest, JobCreate, JobUpdate } from '../modules/jobs/jobs.router.js';
+import { LocationReading } from '../modules/locations/locations.router.js';
 import type { JsonSchema } from './types.js';
 import { jsonSchemaOf } from './zod.js';
 
@@ -105,7 +106,37 @@ export const schemas: Record<string, JsonSchema> = {
     user: ref('User'),
   }),
   Me: object({ user: ref('User') }),
-  TechnicianList: dataOf('User'),
+  Technician: object({
+    id,
+    name: string,
+    email: string,
+    role: { type: 'string', enum: USER_ROLES },
+    onShift: { type: 'boolean' },
+    position: {
+      ...nullable(object({ lat: number, lng: number, accuracy: nullable(number), at: dateTime })),
+      description:
+        'The last position during the shift; null off shift or once it is 10 minutes old.',
+    },
+  }),
+  TechnicianList: dataOf('Technician'),
+  LocationReading: jsonSchemaOf(LocationReading),
+  JobPhoto: object({
+    id,
+    url: {
+      type: 'string',
+      description: 'A signed link that works without a login token until it expires.',
+    },
+    takenAt: dateTime,
+  }),
+  JobReport: object({
+    signerName: string,
+    notes: nullable(string),
+    completedAt: dateTime,
+    signatureUrl: string,
+    pdfUrl: { ...nullable(string), description: 'Null until the PDF is made.' },
+    emailedAt: nullable(dateTime),
+    emailError: { ...nullable(string), description: 'Why the email to the customer was not sent.' },
+  }),
   Customer: object({
     id,
     name: string,
@@ -132,7 +163,12 @@ export const schemas: Record<string, JsonSchema> = {
     note: nullable({ type: 'string' }),
     createdAt: dateTime,
   }),
-  JobDetail: object({ ...jobSummaryProperties, events: { type: 'array', items: ref('JobEvent') } }),
+  JobDetail: object({
+    ...jobSummaryProperties,
+    events: { type: 'array', items: ref('JobEvent') },
+    photos: { type: 'array', items: ref('JobPhoto') },
+    report: { ...nullable(ref('JobReport')), description: 'Null until the job is done.' },
+  }),
   JobCreate: jsonSchemaOf(JobCreate),
   JobUpdate: jsonSchemaOf(JobUpdate),
   JobActionRequest: jsonSchemaOf(JobActionRequest),

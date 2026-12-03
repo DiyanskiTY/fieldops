@@ -125,6 +125,8 @@ export interface DemoJob {
   status: JobStatus;
   /** Index into DEMO_TECHNICIANS, for every status but new (and cancelled before assignment). */
   technician: number | null;
+  /** Done jobs: the work done, as written in the report. */
+  notes?: string;
 }
 
 export const DEMO_JOBS: readonly DemoJob[] = [
@@ -136,6 +138,8 @@ export const DEMO_JOBS: readonly DemoJob[] = [
     hour: 8,
     priority: 'high',
     status: 'done',
+    notes:
+      'Cleaned the filters and refilled the refrigerant. Cooling back to normal, tested for 20 minutes.',
     technician: 0,
   },
   {
@@ -236,6 +240,7 @@ export const DEMO_JOBS: readonly DemoJob[] = [
     hour: 9,
     priority: 'normal',
     status: 'done',
+    notes: 'Cleaned the filters and coils of all six indoor units. Drain lines clear.',
     technician: 2,
   },
   {
@@ -246,6 +251,7 @@ export const DEMO_JOBS: readonly DemoJob[] = [
     hour: 14,
     priority: 'normal',
     status: 'done',
+    notes: 'Fitted a water line with a shut-off valve and a filter. No leaks under pressure.',
     technician: 0,
   },
   {

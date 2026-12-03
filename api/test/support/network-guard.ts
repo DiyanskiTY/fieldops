@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 import { afterEach } from 'vitest';
 
@@ -8,7 +9,7 @@ import { afterEach } from 'vitest';
  *
  * Every TCP connection in Node (http, https, fetch, the database driver) goes through
  * net.Socket.prototype.connect, so the guard wraps it: a connection to anything but a loopback
- * address, "localhost" or DB_HOST throws at once, and the test that tried fails in afterEach even when
+ * address, "localhost", DB_HOST or Mailpit throws at once, and the test that tried fails in afterEach even when
  * the code under test caught the error (e.g. a client turning it into a retryable failure).
  */
 
@@ -26,12 +27,39 @@ export function isLocalHost(host: string | undefined): boolean {
 }
 
 /**
- * Local hosts, and the test database's own host (DB_HOST), so the integration tests also run
- * where the database is another container, e.g. "db" on a Docker Compose network.
+ * Local hosts, and the hosts of the test database (DB_HOST) and Mailpit (MAILPIT_*_URL), so
+ * the integration tests also run where those are other containers on a Docker network.
  */
 export function isAllowedHost(host: string | undefined): boolean {
-  const databaseHost = process.env.DB_HOST?.toLowerCase();
-  return isLocalHost(host) || (databaseHost !== undefined && host?.toLowerCase() === databaseHost);
+  if (isLocalHost(host) || host === undefined) return true;
+  const name = host.toLowerCase();
+  return testServiceHosts().has(name) || testServiceAddresses.has(name);
+}
+
+/** The hosts of the local test services: the database and Mailpit (when not on localhost). */
+function testServiceHosts(): Set<string> {
+  const hosts = new Set<string>();
+  if (process.env.DB_HOST) hosts.add(process.env.DB_HOST.toLowerCase());
+  for (const url of [process.env.MAILPIT_SMTP_URL, process.env.MAILPIT_API_URL]) {
+    if (url) hosts.add(new URL(url).hostname.toLowerCase());
+  }
+  return hosts;
+}
+
+/**
+ * The addresses of those hosts too: some clients (nodemailer) look the name up themselves
+ * and connect to the address. Looked up once, before any test runs.
+ */
+const testServiceAddresses = new Set<string>();
+for (const host of testServiceHosts()) {
+  if (isLocalHost(host) || net.isIP(host) !== 0) continue;
+  try {
+    for (const { address } of await lookup(host, { all: true })) {
+      testServiceAddresses.add(address.toLowerCase());
+    }
+  } catch {
+    // Not resolvable here: a connection to it fails on its own.
+  }
 }
 
 /** The host a Socket#connect call is about, or null for a local (IPC) path. */
@@ -58,7 +86,7 @@ if (!proto[GUARDED]) {
   proto.connect = function guardedConnect(this: net.Socket, ...args: unknown[]): net.Socket {
     const host = targetHost(args);
     if (host !== null && !isAllowedHost(host)) {
-      const message = `Tests must not connect to ${host}: only local hosts and DB_HOST are allowed (test/support/network-guard.ts)`;
+      const message = `Tests must not connect to ${host}: only local hosts, DB_HOST and Mailpit are allowed (test/support/network-guard.ts)`;
       blocked.push(message);
       throw new Error(message);
     }

@@ -79,3 +79,32 @@ export interface JobEventRow {
   client_op_id: string | null;
   created_at: Date;
 }
+
+export interface JobPhotoRow {
+  id: number;
+  job_id: number;
+  client_id: string;
+  /** Relative to UPLOAD_DIR, e.g. photos/12/<uuid>.jpg */
+  path: string;
+  taken_at: Date;
+  created_at: Date;
+}
+
+export interface JobReportRow {
+  job_id: number;
+  notes: string | null;
+  signer_name: string;
+  /** Relative to UPLOAD_DIR, e.g. signatures/12/<uuid>.png */
+  signature_path: string;
+  /** Null until the PDF is made. */
+  pdf_path: string | null;
+  completed_at: Date;
+  emailed_at: Date | null;
+  email_error: string | null;
+}
+
+export interface DeviceRow {
+  fcm_token: string;
+  user_id: number;
+  updated_at: Date;
+}

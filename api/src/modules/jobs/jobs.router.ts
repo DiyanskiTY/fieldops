@@ -10,8 +10,16 @@ import {
   queryInt,
   text,
 } from '../../lib/fields.js';
-import { parseBody, parseId, parseQuery } from '../../lib/request.js';
+import { validationError } from '../../lib/http-error.js';
+import { parseBody, parseFields, parseId, parseQuery } from '../../lib/request.js';
+import { multipartUpload, uploadedFile } from '../../lib/upload.js';
 import { currentUser, requireRole } from '../auth/require-auth.js';
+import {
+  InvalidImageError,
+  MAX_SIGNATURE_BYTES,
+  prepareSignature,
+} from '../photos/image-processing.js';
+import type { Reports } from '../reports/reports.js';
 import type { Jobs } from './jobs.js';
 
 export const JOB_LIMITS = { title: 160, description: 4000, note: 500 } as const;
@@ -78,6 +86,30 @@ export const JobActionRequest = z
   )
   .meta({ description: 'technicianId comes with assign only.' });
 
+export const SIGNATURE_FIELD = 'signature';
+
+/** The text fields sent with the signature when a job is completed (multipart/form-data). */
+export const JobCompletion = z.strictObject({
+  signerName: text(120).meta({ description: 'Who signed: the customer or their representative.' }),
+  notes: optionalText(JOB_LIMITS.description).meta({
+    description: 'The work done, for the report.',
+  }),
+  opId: changeOptions.opId,
+  expectedUpdatedAt,
+});
+
+/** The signature as a re-encoded PNG; 400 for anything else. */
+async function signatureOf(file: Buffer): Promise<Buffer> {
+  try {
+    return await prepareSignature(file);
+  } catch (error) {
+    if (error instanceof InvalidImageError) {
+      throw validationError([{ field: SIGNATURE_FIELD, message: error.message }]);
+    }
+    throw error;
+  }
+}
+
 export const JobListQuery = z.strictObject({
   status: csvOf(JOB_STATUSES)
     .optional()
@@ -87,7 +119,7 @@ export const JobListQuery = z.strictObject({
   to: dateTime().optional().meta({ description: 'Jobs whose window starts before this time.' }),
 });
 
-export function createJobsRouter({ jobs }: { jobs: Jobs }): Router {
+export function createJobsRouter({ jobs, reports }: { jobs: Jobs; reports: Reports }): Router {
   const router = Router();
 
   router.get('/jobs', async (req, res) => {
@@ -124,6 +156,35 @@ export function createJobsRouter({ jobs }: { jobs: Jobs }): Router {
         expectedUpdatedAt: expected,
       }),
     );
+  });
+
+  router.post(
+    '/jobs/:id/complete',
+    multipartUpload({ field: SIGNATURE_FIELD, maxBytes: MAX_SIGNATURE_BYTES }),
+    async (req, res) => {
+      const id = parseId(req);
+      const {
+        signerName,
+        notes,
+        opId: op,
+        expectedUpdatedAt: expected,
+      } = parseFields(req, JobCompletion);
+      const signature = await signatureOf(uploadedFile(req, SIGNATURE_FIELD));
+      const user = currentUser(req);
+      await jobs.complete(id, { signerName, notes: notes ?? null, signature }, user, {
+        opId: op,
+        expectedUpdatedAt: expected,
+      });
+      // The job is done whatever the report does; the answer says how far the report got.
+      await reports.produce(id);
+      res.json(await jobs.get(id, user));
+    },
+  );
+
+  router.post('/jobs/:id/report/resend', requireRole('dispatcher'), async (req, res) => {
+    const id = parseId(req);
+    await reports.resend(id);
+    res.json(await jobs.get(id, currentUser(req)));
   });
 
   return router;

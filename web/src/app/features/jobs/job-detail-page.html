@@ -1,0 +1,308 @@
+<a
+  routerLink="/board"
+  class="mb-4 inline-flex items-center gap-1.5 self-start rounded-border text-sm text-muted-color hover:text-color focus-visible:outline-2 focus-visible:outline-primary"
+>
+  <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i> Board
+</a>
+
+@if (loadError(); as error) {
+  @if (!job()) {
+    <p-message severity="error" data-testid="load-error">{{ error.message }}</p-message>
+  }
+}
+
+@if (job(); as job) {
+  <div class="flex flex-col gap-6">
+    <header class="flex flex-wrap items-start gap-4">
+      <div class="min-w-0 flex-1">
+        <p class="text-sm text-muted-color">Job #{{ job.id }}</p>
+        <h1 class="text-2xl font-semibold text-color">{{ job.title }}</h1>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <span data-testid="status">
+            <p-tag [value]="statusLabels[job.status]" [severity]="statusSeverity[job.status]" />
+          </span>
+          <p-tag
+            [value]="priorityLabels[job.priority] + ' priority'"
+            [severity]="prioritySeverity[job.priority]"
+          />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        @if (allowed().has('assign')) {
+          <p-button
+            data-testid="action-assign"
+            [label]="job.technician ? 'Reassign' : 'Assign'"
+            icon="pi pi-user-plus"
+            [disabled]="busy()"
+            (onClick)="openAssign()"
+          />
+        }
+        @if (allowed().has('unassign')) {
+          <p-button
+            data-testid="action-unassign"
+            label="Unassign"
+            icon="pi pi-user-minus"
+            severity="secondary"
+            [outlined]="true"
+            [disabled]="busy()"
+            (onClick)="unassign()"
+          />
+        }
+        @if (allowed().has('edit')) {
+          <p-button
+            data-testid="action-edit"
+            label="Edit"
+            icon="pi pi-pencil"
+            severity="secondary"
+            [outlined]="true"
+            [routerLink]="['/jobs', job.id, 'edit']"
+          />
+        }
+        @if (allowed().has('cancel')) {
+          <p-button
+            data-testid="action-cancel"
+            label="Cancel job"
+            icon="pi pi-times"
+            severity="danger"
+            [outlined]="true"
+            [disabled]="busy()"
+            (onClick)="openCancel()"
+          />
+        }
+      </div>
+    </header>
+
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div class="flex min-w-0 flex-col gap-6">
+        <section
+          aria-labelledby="details-heading"
+          class="rounded-border border border-surface bg-surface-0 p-5"
+        >
+          <h2 id="details-heading" class="mb-4 text-lg font-semibold text-color">Details</h2>
+          <dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[9rem_minmax(0,1fr)]">
+            <dt class="text-muted-color">Customer</dt>
+            <dd class="font-medium text-color">{{ job.customer.name }}</dd>
+            <dt class="text-muted-color">Address</dt>
+            <dd class="text-color">{{ job.customer.address }}</dd>
+            @if (job.customer.phone; as phone) {
+              <dt class="text-muted-color">Phone</dt>
+              <dd>
+                <a [href]="'tel:' + phone" class="text-primary hover:underline">{{ phone }}</a>
+              </dd>
+            }
+            <dt class="text-muted-color">Time window</dt>
+            <dd class="text-color">{{ window() }}</dd>
+            <dt class="text-muted-color">Technician</dt>
+            <dd class="text-color">{{ job.technician?.name ?? 'Not assigned' }}</dd>
+            @if (job.description; as description) {
+              <dt class="text-muted-color">Description</dt>
+              <dd class="whitespace-pre-line text-color">{{ description }}</dd>
+            }
+          </dl>
+        </section>
+
+        @if (job.report; as report) {
+          <section
+            aria-labelledby="report-heading"
+            class="rounded-border border border-surface bg-surface-0 p-5"
+            data-testid="report"
+          >
+            <h2 id="report-heading" class="mb-4 text-lg font-semibold text-color">Report</h2>
+            <p class="mb-3 text-sm text-muted-color">
+              Signed by <span class="font-medium text-color">{{ report.signerName }}</span> on
+              {{ formatDateTime(report.completedAt) }}
+            </p>
+            @if (report.notes; as notes) {
+              <p class="mb-4 whitespace-pre-line text-sm text-color">{{ notes }}</p>
+            }
+            <img
+              [src]="report.signatureUrl"
+              [alt]="'Signature of ' + report.signerName"
+              class="mb-4 h-24 w-auto rounded-border border border-surface bg-white p-2"
+              data-testid="signature"
+            />
+            <div class="flex flex-wrap items-center gap-3">
+              @if (report.pdfUrl; as pdfUrl) {
+                <a
+                  [href]="pdfUrl"
+                  target="_blank"
+                  rel="noopener"
+                  class="inline-flex items-center gap-2 rounded-border text-sm font-medium text-primary hover:underline"
+                  data-testid="report-pdf"
+                >
+                  <i class="pi pi-file-pdf" aria-hidden="true"></i> Open the PDF report
+                </a>
+              } @else {
+                <span class="text-sm text-muted-color">The PDF is being made.</span>
+              }
+            </div>
+            <div
+              class="mt-4 flex flex-wrap items-center gap-3 border-t border-surface pt-4 text-sm"
+            >
+              <p data-testid="report-email" class="flex-1">
+                @if (report.emailedAt; as emailedAt) {
+                  <i class="pi pi-check-circle text-green-700" aria-hidden="true"></i>
+                  Emailed to the customer on {{ formatDateTime(emailedAt) }}
+                } @else if (report.emailError; as emailError) {
+                  <i class="pi pi-exclamation-triangle text-amber-700" aria-hidden="true"></i>
+                  Not emailed: {{ emailError }}
+                } @else {
+                  Being emailed to the customer…
+                }
+              </p>
+              <p-button
+                data-testid="resend-report"
+                [label]="report.emailedAt ? 'Send again' : 'Send the email again'"
+                icon="pi pi-envelope"
+                size="small"
+                severity="secondary"
+                [outlined]="true"
+                [disabled]="busy()"
+                (onClick)="resendReport()"
+              />
+            </div>
+          </section>
+        }
+
+        @if (job.photos.length > 0) {
+          <section
+            aria-labelledby="photos-heading"
+            class="rounded-border border border-surface bg-surface-0 p-5"
+            data-testid="photos"
+          >
+            <h2 id="photos-heading" class="mb-4 text-lg font-semibold text-color">
+              Photos ({{ job.photos.length }})
+            </h2>
+            <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              @for (photo of job.photos; track photo.id) {
+                <li>
+                  <a
+                    [href]="photo.url"
+                    target="_blank"
+                    rel="noopener"
+                    class="block overflow-hidden rounded-border focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <img
+                      [src]="photo.url"
+                      [alt]="'Photo taken ' + formatDateTime(photo.takenAt)"
+                      loading="lazy"
+                      class="aspect-[4/3] w-full bg-surface-100 object-cover"
+                    />
+                  </a>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      </div>
+
+      <section
+        aria-labelledby="history-heading"
+        class="self-start rounded-border border border-surface bg-surface-0 p-5"
+        data-testid="history"
+      >
+        <h2 id="history-heading" class="mb-4 text-lg font-semibold text-color">History</h2>
+        <ol class="flex flex-col gap-4 border-l border-surface pl-4">
+          @for (event of job.events; track event.id) {
+            <li class="relative text-sm">
+              <span
+                class="absolute top-1.5 -left-[1.3rem] size-2 rounded-full bg-primary"
+                aria-hidden="true"
+              ></span>
+              <p class="font-medium text-color">{{ describeEvent(event) }}</p>
+              <p class="text-xs text-muted-color">
+                {{ event.user.name }} · {{ formatDateTime(event.createdAt) }}
+              </p>
+              @if (event.note; as note) {
+                <p class="mt-1 whitespace-pre-line text-muted-color">“{{ note }}”</p>
+              }
+            </li>
+          }
+        </ol>
+      </section>
+    </div>
+  </div>
+
+  <p-dialog
+    header="Assign the job"
+    [visible]="assignOpen()"
+    (visibleChange)="assignOpen.set($event)"
+    [modal]="true"
+    [draggable]="false"
+    [style]="{ width: '26rem' }"
+  >
+    <div class="flex flex-col gap-1.5">
+      <label for="assign-technician" class="text-sm font-medium text-color">Technician</label>
+      <p-select
+        inputId="assign-technician"
+        [options]="technicianOptions()"
+        optionLabel="label"
+        optionValue="id"
+        [ngModel]="assignTo()"
+        (ngModelChange)="assignTo.set($event)"
+        placeholder="Choose a technician"
+        appendTo="body"
+        styleClass="w-full"
+      />
+    </div>
+    <ng-template #footer>
+      <p-button
+        label="Close"
+        [text]="true"
+        severity="secondary"
+        (onClick)="assignOpen.set(false)"
+      />
+      <p-button
+        label="Assign"
+        icon="pi pi-check"
+        [loading]="busy()"
+        [disabled]="assignTo() === null || assignTo() === job.technician?.id || busy()"
+        (onClick)="confirmAssign()"
+      />
+    </ng-template>
+  </p-dialog>
+
+  <p-dialog
+    header="Cancel the job"
+    [visible]="cancelOpen()"
+    (visibleChange)="cancelOpen.set($event)"
+    [modal]="true"
+    [draggable]="false"
+    [style]="{ width: '26rem' }"
+  >
+    <p class="mb-3 text-sm text-muted-color">
+      The job stays in the history as cancelled.
+      @if (job.technician) {
+        {{ job.technician.name }} is told on their phone.
+      }
+    </p>
+    <div class="flex flex-col gap-1.5">
+      <label for="cancel-note" class="text-sm font-medium text-color">Reason (optional)</label>
+      <textarea
+        pTextarea
+        id="cancel-note"
+        rows="3"
+        [maxlength]="noteLimit"
+        [ngModel]="cancelNote()"
+        (ngModelChange)="cancelNote.set($event)"
+      ></textarea>
+    </div>
+    <ng-template #footer>
+      <p-button
+        label="Keep the job"
+        [text]="true"
+        severity="secondary"
+        (onClick)="cancelOpen.set(false)"
+      />
+      <p-button
+        label="Cancel the job"
+        icon="pi pi-times"
+        severity="danger"
+        [loading]="busy()"
+        [disabled]="busy()"
+        (onClick)="confirmCancel()"
+      />
+    </ng-template>
+  </p-dialog>
+}

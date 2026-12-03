@@ -2,8 +2,18 @@ import { CustomerListQuery } from '../modules/customers/customers.router.js';
 import { MAX_LIST_SIZE } from '../modules/jobs/jobs.js';
 import { JobListQuery } from '../modules/jobs/jobs.router.js';
 import { APP_VERSION } from '../version.js';
-import { ref, schemas } from './schemas.js';
-import type { OpenApiDocument, Operation, Reference, RequestBody } from './types.js';
+import { fieldWorkPaths } from './field-paths.js';
+import {
+  AUTHENTICATED,
+  body,
+  DISPATCHER_ONLY,
+  errorResponse,
+  ID,
+  ok,
+  response,
+} from './helpers.js';
+import { schemas } from './schemas.js';
+import type { OpenApiDocument } from './types.js';
 import { queryParameters } from './zod.js';
 
 /*
@@ -14,27 +24,6 @@ import { queryParameters } from './zod.js';
 
 export const OPENAPI_JSON_PATH = '/api/openapi.json';
 export const DOCS_PATH = '/api/docs';
-
-const json = (schemaName: string) => ({ 'application/json': { schema: ref(schemaName) } });
-const response = (name: string): Reference => ({ $ref: `#/components/responses/${name}` });
-const ok = (description: string, schemaName: string) => ({
-  description,
-  content: json(schemaName),
-});
-const body = (schemaName: string): RequestBody => ({ required: true, content: json(schemaName) });
-const ID: Reference = { $ref: '#/components/parameters/Id' };
-
-/** Errors any authenticated operation can return. */
-const AUTHENTICATED = { '401': response('Unauthorized'), '500': response('InternalError') };
-const DISPATCHER_ONLY = { ...AUTHENTICATED, '403': response('Forbidden') };
-
-function op(
-  operation: Omit<Operation, 'responses'> & { responses: Operation['responses'] },
-): Operation {
-  return operation;
-}
-
-const errorResponse = (description: string) => ({ description, content: json('Error') });
 
 export function buildOpenApiDocument(): OpenApiDocument {
   return {
@@ -52,11 +41,15 @@ export function buildOpenApiDocument(): OpenApiDocument {
       { name: 'Technicians', description: 'The people jobs are assigned to' },
       { name: 'Customers', description: 'Where the work happens (dispatchers only)' },
       { name: 'Jobs', description: 'Jobs and their status workflow' },
+      {
+        name: 'Field work',
+        description: 'Shifts and positions, push notifications, photos and the job files',
+      },
     ],
     security: [{ bearer: [] }],
     paths: {
       '/health': {
-        get: op({
+        get: {
           operationId: 'getHealth',
           summary: 'Is the API up, and can it reach the database?',
           tags: ['System'],
@@ -65,10 +58,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
             '200': ok('Up', 'Health'),
             '503': ok('Up, but the database does not answer', 'Health'),
           },
-        }),
+        },
       },
       '/openapi.json': {
-        get: op({
+        get: {
           operationId: 'getOpenApiDocument',
           summary: 'This document',
           tags: ['System'],
@@ -79,10 +72,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
               content: { 'application/json': { schema: { type: 'object' } } },
             },
           },
-        }),
+        },
       },
       '/auth/login': {
-        post: op({
+        post: {
           operationId: 'login',
           summary: 'Sign in with email and password',
           tags: ['Auth'],
@@ -96,26 +89,26 @@ export function buildOpenApiDocument(): OpenApiDocument {
             '429': response('TooManyRequests'),
             '500': response('InternalError'),
           },
-        }),
+        },
       },
       '/auth/me': {
-        get: op({
+        get: {
           operationId: 'getMe',
           summary: 'The signed-in user',
           tags: ['Auth'],
           responses: { '200': ok('The user', 'Me'), ...AUTHENTICATED },
-        }),
+        },
       },
       '/technicians': {
-        get: op({
+        get: {
           operationId: 'listTechnicians',
           summary: 'Active technicians, by name',
           tags: ['Technicians'],
           responses: { '200': ok('Technicians', 'TechnicianList'), ...DISPATCHER_ONLY },
-        }),
+        },
       },
       '/customers': {
-        get: op({
+        get: {
           operationId: 'listCustomers',
           summary: 'Customers by name',
           tags: ['Customers'],
@@ -125,8 +118,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
             '400': response('ValidationError'),
             ...DISPATCHER_ONLY,
           },
-        }),
-        post: op({
+        },
+        post: {
           operationId: 'createCustomer',
           summary: 'Add a customer',
           description: 'Without lat and lng the address is looked up on the map (OpenStreetMap).',
@@ -144,10 +137,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
             ),
             ...DISPATCHER_ONLY,
           },
-        }),
+        },
       },
       '/customers/{id}': {
-        get: op({
+        get: {
           operationId: 'getCustomer',
           summary: 'One customer',
           tags: ['Customers'],
@@ -158,8 +151,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
             '404': response('NotFound'),
             ...DISPATCHER_ONLY,
           },
-        }),
-        patch: op({
+        },
+        patch: {
           operationId: 'updateCustomer',
           summary: 'Change a customer',
           description: 'A changed address is looked up again unless lat and lng are sent with it.',
@@ -176,8 +169,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
             ),
             ...DISPATCHER_ONLY,
           },
-        }),
-        delete: op({
+        },
+        delete: {
           operationId: 'deleteCustomer',
           summary: 'Delete a customer without jobs',
           tags: ['Customers'],
@@ -189,10 +182,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
             '409': errorResponse('CONFLICT: the customer has jobs'),
             ...DISPATCHER_ONLY,
           },
-        }),
+        },
       },
       '/jobs': {
-        get: op({
+        get: {
           operationId: 'listJobs',
           summary: 'Jobs by window start',
           description: `A technician sees only the jobs assigned to them. When more than ${MAX_LIST_SIZE} jobs match, the answer is 400: narrow the window with from and to.`,
@@ -203,8 +196,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
             '400': response('ValidationError'),
             ...AUTHENTICATED,
           },
-        }),
-        post: op({
+        },
+        post: {
           operationId: 'createJob',
           summary: 'Create a job (status new)',
           tags: ['Jobs'],
@@ -218,10 +211,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
             '415': response('UnsupportedMediaType'),
             ...DISPATCHER_ONLY,
           },
-        }),
+        },
       },
       '/jobs/{id}': {
-        get: op({
+        get: {
           operationId: 'getJob',
           summary: 'One job with its history',
           tags: ['Jobs'],
@@ -232,8 +225,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
             '404': response('NotFound'),
             ...AUTHENTICATED,
           },
-        }),
-        patch: op({
+        },
+        patch: {
           operationId: 'updateJob',
           summary: 'Change the details of an open job',
           tags: ['Jobs'],
@@ -249,10 +242,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
             '415': response('UnsupportedMediaType'),
             ...DISPATCHER_ONLY,
           },
-        }),
+        },
       },
       '/jobs/{id}/actions': {
-        post: op({
+        post: {
           operationId: 'actOnJob',
           summary: 'Change the status of a job',
           description:
@@ -271,8 +264,9 @@ export function buildOpenApiDocument(): OpenApiDocument {
             '415': response('UnsupportedMediaType'),
             ...AUTHENTICATED,
           },
-        }),
+        },
       },
+      ...fieldWorkPaths,
     },
     components: {
       securitySchemes: { bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
@@ -299,7 +293,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
         },
         Forbidden: errorResponse('FORBIDDEN: the user’s role does not allow this'),
         NotFound: errorResponse('NOT_FOUND'),
-        UnsupportedMediaType: errorResponse('UNSUPPORTED_MEDIA_TYPE: the body must be JSON'),
+        UnsupportedMediaType: errorResponse(
+          'UNSUPPORTED_MEDIA_TYPE: the body must be JSON (multipart/form-data for uploads)',
+        ),
+        PayloadTooLarge: errorResponse('PAYLOAD_TOO_LARGE: the file is too large'),
         TooManyRequests: errorResponse('TOO_MANY_REQUESTS'),
         InternalError: errorResponse('INTERNAL_ERROR'),
       },

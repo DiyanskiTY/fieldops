@@ -31,6 +31,15 @@ const origin = z
   .string()
   .regex(/^https?:\/\/[^/\s]+$/, 'must be an origin such as http://localhost:4500 (no path)');
 
+function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** "west,south,east,north" in degrees: the area addresses are looked up in. */
 const viewbox = z
   .string()
@@ -91,6 +100,29 @@ const envSchema = z
     NOMINATIM_URL: origin.default('https://nominatim.openstreetmap.org'),
     // The company's service area; without it a town's name can match its whole province.
     GEOCODER_VIEWBOX: viewbox.optional(),
+    // The zone dates are written in for people: report PDFs and push notifications.
+    APP_TIME_ZONE: z
+      .string()
+      .default('Europe/Sofia')
+      .refine(isTimeZone, 'must be an IANA time zone such as Europe/Sofia'),
+    // The company's name on the report PDFs and in the emails.
+    COMPANY_NAME: z.string().trim().min(1).max(120).default('FieldOps'),
+    // Empty: email is off and reports are not sent (each report says so).
+    SMTP_URL: z
+      .string()
+      .trim()
+      .default('')
+      .refine(
+        (value) => value === '' || /^smtps?:\/\/\S+$/.test(value),
+        'must be an smtp:// or smtps:// URL',
+      ),
+    MAIL_FROM: z.string().trim().min(3).default('FieldOps <reports@fieldops.local>'),
+    // Path to the Firebase service account JSON file; empty: push notifications are off.
+    FIREBASE_SERVICE_ACCOUNT_FILE: z.string().trim().default(''),
+    // How long links to photos, signatures and reports work (they carry no login token).
+    FILE_LINK_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(3600),
+    // A technician's last position is hidden once it is this old.
+    LOCATION_STALE_MINUTES: z.coerce.number().int().min(1).max(120).default(10),
     SEED_DEMO_PASSWORD: z.string().min(8).default('demo1234'),
     ALLOW_DEMO_SEED: z.stringbool().default(false),
   })
@@ -135,6 +167,14 @@ export interface Config {
   db: DbConfig;
   geocoder: { kind: GeocoderKind; nominatimUrl: string; viewbox: Viewbox | null };
   seed: { demoPassword: string; allowInProduction: boolean };
+  timeZone: string;
+  companyName: string;
+  /** smtpUrl null: email is off. */
+  mail: { smtpUrl: string | null; from: string };
+  /** serviceAccountFile null: push is off. */
+  push: { serviceAccountFile: string | null };
+  fileLinkTtlSeconds: number;
+  locationStaleMs: number;
 }
 
 export class ConfigError extends Error {
@@ -170,6 +210,16 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
       viewbox: e.GEOCODER_VIEWBOX ?? null,
     },
     seed: { demoPassword: e.SEED_DEMO_PASSWORD, allowInProduction: e.ALLOW_DEMO_SEED },
+    timeZone: e.APP_TIME_ZONE,
+    companyName: e.COMPANY_NAME,
+    mail: { smtpUrl: e.SMTP_URL || null, from: e.MAIL_FROM },
+    push: {
+      serviceAccountFile: e.FIREBASE_SERVICE_ACCOUNT_FILE
+        ? path.resolve(API_ROOT, e.FIREBASE_SERVICE_ACCOUNT_FILE)
+        : null,
+    },
+    fileLinkTtlSeconds: e.FILE_LINK_TTL_SECONDS,
+    locationStaleMs: e.LOCATION_STALE_MINUTES * 60_000,
   };
 }
 

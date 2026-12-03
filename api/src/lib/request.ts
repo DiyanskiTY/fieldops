@@ -56,6 +56,12 @@ export function parseBody<S extends z.ZodType>(req: Request, schema: S): z.outpu
   return parse(schema, body ?? {}, 'body');
 }
 
+/** The text fields of a multipart/form-data body (see lib/upload.ts), checked by the schema. */
+export function parseFields<S extends z.ZodType>(req: Request, schema: S): z.output<S> {
+  const fields: unknown = req.body;
+  return parse(schema, fields ?? {}, 'body');
+}
+
 /** The query string, checked by the schema. */
 export function parseQuery<S extends z.ZodType>(req: Request, schema: S): z.output<S> {
   return parse(schema, req.query, 'query');

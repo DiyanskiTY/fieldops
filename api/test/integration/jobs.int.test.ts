@@ -1,7 +1,14 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLogger } from '../../src/logger.js';
-import { createJobs, type JobDetailDto, type JobSummaryDto } from '../../src/modules/jobs/jobs.js';
+import { fileLinksFor } from '../../src/app.js';
+import { createFileStore } from '../../src/modules/files/file-store.js';
+import {
+  createJobs,
+  createJobViews,
+  type JobDetailDto,
+  type JobSummaryDto,
+} from '../../src/modules/jobs/jobs.js';
 import { expectDocumented } from '../support/openapi.js';
 import {
   closeApiFixture,
@@ -335,9 +342,17 @@ describe('more job changes', () => {
 });
 
 describe('the jobs module enforces its own rules', () => {
+  const jobsModule = () =>
+    createJobs({
+      db: fx.db,
+      logger: createLogger(fx.config),
+      views: createJobViews({ db: fx.db, links: fileLinksFor(fx.config) }),
+      files: createFileStore(fx.config.uploadDir),
+    });
+
   // Called directly, without the router's requireRole in front of it.
   it('refuses to create or edit jobs for a technician', async () => {
-    const jobs = createJobs({ db: fx.db, logger: createLogger(fx.config) });
+    const jobs = jobsModule();
     const { id } = await jobByTitle(fx.db, 'Install split AC unit');
     const input = {
       customerId,
@@ -352,7 +367,7 @@ describe('the jobs module enforces its own rules', () => {
   });
 
   it('checks the window when creating a job', async () => {
-    const jobs = createJobs({ db: fx.db, logger: createLogger(fx.config) });
+    const jobs = jobsModule();
     const input = {
       customerId,
       title: 'Backwards',
