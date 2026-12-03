@@ -1,0 +1,180 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+
+/** Absolute path of the api/ folder. Works from src/ (tsx, Vitest) and from dist/ (compiled). */
+export const API_ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+/** The project keeps a single .env file at the repository root, next to docker-compose.yml. */
+export const ROOT_ENV_FILE = path.resolve(API_ROOT, '..', '.env');
+
+export const MIN_PRODUCTION_SECRET_LENGTH = 32;
+/** Prefix of the public placeholders in .env.example; refused when NODE_ENV=production. */
+export const PUBLIC_SECRET_PREFIX = 'dev-only';
+/** 12 hours: one long shift, so a technician never has to sign in again mid-shift. */
+export const DEFAULT_JWT_TTL_SECONDS = 12 * 60 * 60;
+
+export const GEOCODERS = ['nominatim', 'off'] as const;
+export type GeocoderKind = (typeof GEOCODERS)[number];
+
+/** A bounding box in degrees. */
+export interface Viewbox {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}
+
+const port = z.coerce.number().int().min(1).max(65_535);
+const origin = z
+  .string()
+  .regex(/^https?:\/\/[^/\s]+$/, 'must be an origin such as http://localhost:4500 (no path)');
+
+/** "west,south,east,north" in degrees: the area addresses are looked up in. */
+const viewbox = z
+  .string()
+  .trim()
+  .transform((raw, ctx) => {
+    const parts = raw.split(',').map((part) => Number(part.trim()));
+    const [west = NaN, south = NaN, east = NaN, north = NaN] = parts;
+    const valid =
+      parts.length === 4 &&
+      parts.every(Number.isFinite) &&
+      west >= -180 &&
+      east <= 180 &&
+      south >= -90 &&
+      north <= 90 &&
+      west < east &&
+      south < north;
+    if (!valid) {
+      ctx.addIssue({
+        code: 'custom',
+        input: raw,
+        message: 'must be west,south,east,north in degrees, e.g. 25.55,42.38,25.72,42.46',
+      });
+      return z.NEVER;
+    }
+    return { west, south, east, north };
+  });
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    API_PORT: port.default(3200),
+    CORS_ORIGIN: z
+      .string()
+      .default('http://localhost:4500')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0),
+      )
+      .pipe(z.array(origin).min(1, 'must list at least one origin')),
+    JWT_SECRET: z.string({ error: 'is required' }).min(1, 'is required'),
+    JWT_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .max(30 * 24 * 60 * 60)
+      .default(DEFAULT_JWT_TTL_SECONDS),
+    // How many reverse proxies stand in front of the API, so req.ip is the client's address.
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+    UPLOAD_DIR: z.string().min(1).default('./uploads'),
+    DB_HOST: z.string().min(1).default('127.0.0.1'),
+    DB_PORT: port.default(3308),
+    DB_NAME: z.string().min(1).default('fieldops'),
+    DB_USER: z.string({ error: 'is required' }).min(1, 'is required'),
+    DB_PASSWORD: z.string({ error: 'is required' }),
+    GEOCODER: z.enum(GEOCODERS).default('nominatim'),
+    NOMINATIM_URL: origin.default('https://nominatim.openstreetmap.org'),
+    // The company's service area; without it a town's name can match its whole province.
+    GEOCODER_VIEWBOX: viewbox.optional(),
+    SEED_DEMO_PASSWORD: z.string().min(8).default('demo1234'),
+    ALLOW_DEMO_SEED: z.stringbool().default(false),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    if (env.JWT_SECRET.length < MIN_PRODUCTION_SECRET_LENGTH) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JWT_SECRET'],
+        message: `must be at least ${MIN_PRODUCTION_SECRET_LENGTH} characters when NODE_ENV=production`,
+      });
+    }
+    if (env.JWT_SECRET.startsWith(PUBLIC_SECRET_PREFIX)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JWT_SECRET'],
+        message: `is the public '${PUBLIC_SECRET_PREFIX}...' placeholder; generate a real secret`,
+      });
+    }
+  });
+
+export type NodeEnv = 'development' | 'test' | 'production';
+
+export interface DbConfig {
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  password: string;
+}
+
+export interface Config {
+  nodeEnv: NodeEnv;
+  isProduction: boolean;
+  port: number;
+  corsOrigins: string[];
+  jwtSecret: string;
+  jwtTtlSeconds: number;
+  trustProxyHops: number;
+  /** Absolute path; a relative UPLOAD_DIR is resolved from the api/ folder. */
+  uploadDir: string;
+  db: DbConfig;
+  geocoder: { kind: GeocoderKind; nominatimUrl: string; viewbox: Viewbox | null };
+  seed: { demoPassword: string; allowInProduction: boolean };
+}
+
+export class ConfigError extends Error {
+  override readonly name = 'ConfigError';
+}
+
+/** Validates environment variables and maps them to a typed config. Pure: no I/O. */
+export function parseConfig(env: Record<string, string | undefined>): Config {
+  const result = envSchema.safeParse(env);
+  if (!result.success) {
+    throw new ConfigError(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
+  }
+  const e = result.data;
+  return {
+    nodeEnv: e.NODE_ENV,
+    isProduction: e.NODE_ENV === 'production',
+    port: e.API_PORT,
+    corsOrigins: e.CORS_ORIGIN,
+    jwtSecret: e.JWT_SECRET,
+    jwtTtlSeconds: e.JWT_TTL_SECONDS,
+    trustProxyHops: e.TRUST_PROXY_HOPS,
+    uploadDir: path.resolve(API_ROOT, e.UPLOAD_DIR),
+    db: {
+      host: e.DB_HOST,
+      port: e.DB_PORT,
+      database: e.DB_NAME,
+      user: e.DB_USER,
+      password: e.DB_PASSWORD,
+    },
+    geocoder: {
+      kind: e.GEOCODER,
+      nominatimUrl: e.NOMINATIM_URL,
+      viewbox: e.GEOCODER_VIEWBOX ?? null,
+    },
+    seed: { demoPassword: e.SEED_DEMO_PASSWORD, allowInProduction: e.ALLOW_DEMO_SEED },
+  };
+}
+
+/** Reads the root .env file (variables already set always win) and returns the config. */
+export function loadConfig(): Config {
+  if (existsSync(ROOT_ENV_FILE)) process.loadEnvFile(ROOT_ENV_FILE);
+  return parseConfig(process.env);
+}

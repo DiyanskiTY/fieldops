@@ -1,0 +1,39 @@
+# FieldOps: local development services.
+#   docker compose up -d --wait     # MariaDB on 3308 and Mailpit (SMTP 1025, inbox http://localhost:8025)
+# Values come from the root .env file (copy .env.example). Defaults below match it.
+
+name: fieldops
+
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-fieldops}
+      MARIADB_USER: ${DB_USER:-fieldops}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-fieldops_dev}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_dev}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - '${DB_PORT:-3308}:3306'
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  # Catches every email the API sends in development (the PDF reports); nothing leaves the machine.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - '1025:1025'
+      - '8025:8025'
+
+volumes:
+  db_data:

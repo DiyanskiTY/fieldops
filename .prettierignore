@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.angular
+package-lock.json
+api/uploads
+api/openapi.json
+api/workflow.json
+android

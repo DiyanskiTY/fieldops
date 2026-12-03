@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    services:
+      db:
+        image: mariadb:11.8
+        env:
+          MARIADB_DATABASE: fieldops
+          MARIADB_USER: fieldops
+          MARIADB_PASSWORD: fieldops_ci
+          MARIADB_ROOT_PASSWORD: root_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      NODE_ENV: test
+      JWT_SECRET: ci-only-secret
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: fieldops
+      DB_USER: fieldops
+      DB_PASSWORD: fieldops_ci
+      DB_ROOT_PASSWORD: root_ci
+      GEOCODER: 'off'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Migrate and seed with the compiled build
+        run: |
+          node dist/db/migrate.js latest
+          node dist/db/migrate.js status | grep ', 0 pending'
+          node dist/db/seed.js
+      - name: Start the compiled API and wait for a healthy answer
+        env:
+          NODE_ENV: production
+          JWT_SECRET: ci-only-secret-that-is-long-enough-0123456789
+          API_PORT: 3200
+        run: |
+          node dist/server.js &
+          for i in $(seq 1 30); do
+            if curl -fs localhost:3200/api/health | grep -q '"status":"ok"'; then exit 0; fi
+            sleep 1
+          done
+          echo 'API did not become healthy' >&2
+          exit 1
+      - run: npm run test:integration
+
+  repo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: npx --yes prettier@3.10.2 --check README.md GLOSSARY.md docs web/README.md .github docker-compose.yml

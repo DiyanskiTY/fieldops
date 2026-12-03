@@ -1,0 +1,77 @@
+{
+  "statuses": [
+    "new",
+    "assigned",
+    "en_route",
+    "in_progress",
+    "done",
+    "cancelled"
+  ],
+  "actions": [
+    "assign",
+    "unassign",
+    "start",
+    "arrive",
+    "complete",
+    "cancel"
+  ],
+  "transitions": {
+    "assign": {
+      "from": [
+        "new",
+        "assigned"
+      ],
+      "to": "assigned",
+      "by": "dispatcher"
+    },
+    "unassign": {
+      "from": [
+        "assigned"
+      ],
+      "to": "new",
+      "by": "dispatcher"
+    },
+    "cancel": {
+      "from": [
+        "new",
+        "assigned",
+        "en_route",
+        "in_progress"
+      ],
+      "to": "cancelled",
+      "by": "dispatcher"
+    },
+    "start": {
+      "from": [
+        "assigned"
+      ],
+      "to": "en_route",
+      "by": "technician"
+    },
+    "arrive": {
+      "from": [
+        "en_route"
+      ],
+      "to": "in_progress",
+      "by": "technician"
+    },
+    "complete": {
+      "from": [
+        "in_progress"
+      ],
+      "to": "done",
+      "by": "technician"
+    }
+  },
+  "editableStatuses": [
+    "new",
+    "assigned",
+    "en_route",
+    "in_progress"
+  ],
+  "rules": [
+    "A technician may act only on a job assigned to them.",
+    "assign to the technician who already has the job is refused.",
+    "complete needs the customer signature (POST /jobs/{id}/complete)."
+  ]
+}

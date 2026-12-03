@@ -1,0 +1,42 @@
+# Dependencies and build output
+node_modules/
+dist/
+out-tsc/
+coverage/
+.angular/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Uploaded photos, signatures and generated reports
+api/uploads/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vs/
+.vscode/*
+!.vscode/extensions.json
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/captures/
+android/.kotlin/
+android/app/google-services.json
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
