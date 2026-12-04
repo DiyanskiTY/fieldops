@@ -48,6 +48,8 @@ The words FieldOps uses in code, API and docs. One meaning each; when a word cha
 
 **Board**: the dispatcher's view of one day's jobs grouped by status, with the technicians above them. A job is assigned by dropping it on a technician, and taken back by dropping it on the New column.
 
+**Outstanding job**: a job still open (new, assigned, on the way or in progress) although its time window ended before today: missed, put off or not finished on its day. The board lists every one above the day it shows, whichever day that is, and the Board link counts them, so none is forgotten until it is done, cancelled or **rescheduled** (moved to a new time window, by default the same hours on the day shown).
+
 **Day**: what the board and the map show: the jobs whose time window overlaps one day, from local midnight to the next.
 
 **Stale position**: a technician's position that is more than 2 minutes old: the map shows it faded. After 10 minutes neither the API nor the map shows it.

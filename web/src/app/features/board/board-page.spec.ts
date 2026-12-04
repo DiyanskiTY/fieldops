@@ -11,6 +11,7 @@ import { NOW } from '../../core/clock';
 import { DispatchStore } from '../../core/dispatch/dispatch-store';
 import { LIVE_CONNECTION } from '../../core/live/live-connection';
 import { FakeLiveConnection } from '../../testing/fake-live-connection';
+import { answerOutstanding, isDayJobsRequest } from '../../testing/dispatch-requests';
 import { jobDetail, jobSummary, technician } from '../../testing/fixtures';
 import { BoardPage } from './board-page';
 
@@ -53,10 +54,11 @@ describe('BoardPage', () => {
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(BoardPage);
-    http.expectOne((req) => req.url === '/api/jobs').flush({ data: [NEW_JOB, ASSIGNED_JOB] });
+    http.expectOne(isDayJobsRequest).flush({ data: [NEW_JOB, ASSIGNED_JOB] });
     http.expectOne('/api/technicians').flush({
       data: [technician({ id: 2, onShift: true }), technician({ id: 4, name: 'Nikolay Dimitrov' })],
     });
+    answerOutstanding(http);
     await settle();
     await fixture.whenStable();
   });

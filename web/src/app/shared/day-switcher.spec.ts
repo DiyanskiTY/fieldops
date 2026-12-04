@@ -5,6 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NOW } from '../core/clock';
 import { DispatchStore } from '../core/dispatch/dispatch-store';
 import { LIVE_CONNECTION } from '../core/live/live-connection';
+import { answerOutstanding, isDayJobsRequest } from '../testing/dispatch-requests';
 import { FakeLiveConnection } from '../testing/fake-live-connection';
 import { DaySwitcher } from './day-switcher';
 
@@ -36,10 +37,11 @@ describe('DaySwitcher', () => {
 
   /** Answers the store's load of the day, checking it is that day's. */
   async function answerLoad(day: Date): Promise<void> {
-    const jobs = http.expectOne((req) => req.url === '/api/jobs');
+    const jobs = http.expectOne(isDayJobsRequest);
     expect(jobs.request.params.get('from')).toBe(day.toISOString());
     jobs.flush({ data: [] });
     http.expectOne('/api/technicians').flush({ data: [] });
+    answerOutstanding(http);
     await settle();
   }
 

@@ -3,6 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { FakeLiveConnection } from '../../testing/fake-live-connection';
+import {
+  answerOutstanding,
+  isDayJobsRequest,
+  isOutstandingRequest,
+} from '../../testing/dispatch-requests';
 import { jobDetail, jobSummary, technician } from '../../testing/fixtures';
 import type { ApiError } from '../api/api-error';
 import type { JobSummary, Technician } from '../api/models';
@@ -45,11 +50,12 @@ describe('DispatchStore', () => {
     technicians: Technician[] = [technician()],
     { from, to } = { from: DAY_FROM, to: DAY_TO },
   ): Promise<void> {
-    const jobsRequest = http.expectOne((req) => req.url === '/api/jobs');
+    const jobsRequest = http.expectOne(isDayJobsRequest);
     expect(jobsRequest.request.params.get('from')).toBe(from);
     expect(jobsRequest.request.params.get('to')).toBe(to);
     jobsRequest.flush({ data: jobs });
     http.expectOne('/api/technicians').flush({ data: technicians });
+    answerOutstanding(http);
     await settle();
   }
 
@@ -67,9 +73,10 @@ describe('DispatchStore', () => {
     await answerLoad([jobSummary({ id: 1, updatedAt: '2026-03-10T07:00:00.000Z' })]);
     live.connect();
     http
-      .expectOne((req) => req.url === '/api/jobs')
+      .expectOne(isDayJobsRequest)
       .flush({ data: [jobSummary({ id: 1, updatedAt: '2026-03-10T07:00:00.000Z' })] });
     http.expectOne('/api/technicians').flush({ data: [technician()] });
+    answerOutstanding(http);
 
     live.send({
       type: 'job.changed',
@@ -158,13 +165,96 @@ describe('DispatchStore', () => {
       await answerLoad([]);
       void store.reload();
       store.showDay(new Date(2026, 2, 11)); // a newer load: the first one's answer is dropped
-      const [first, second] = http.match((req) => req.url === '/api/jobs');
+      const [first, second] = http.match(isDayJobsRequest);
       first?.flush({ data: [jobSummary({ id: 1 })] });
       second?.flush({ data: [] });
       for (const request of http.match('/api/technicians')) request.flush({ data: [] });
+      answerOutstanding(http);
       await settle();
       expect(store.jobs()).toEqual([]);
       expect(store.loading()).toBe(false);
+    });
+  });
+
+  describe('jobs outstanding from earlier days', () => {
+    const earlier = (id: number, day: number, overrides: Partial<JobSummary> = {}) =>
+      jobSummary({
+        id,
+        status: 'assigned',
+        windowStart: new Date(2026, 2, day, 9).toISOString(),
+        windowEnd: new Date(2026, 2, day, 11).toISOString(),
+        updatedAt: '2026-03-08T07:00:00.000Z',
+        ...overrides,
+      });
+
+    async function answerDay(outstanding: JobSummary[]): Promise<void> {
+      http.expectOne(isDayJobsRequest).flush({ data: [] });
+      http.expectOne('/api/technicians').flush({ data: [technician()] });
+      const request = http.expectOne(isOutstandingRequest);
+      expect(request.request.params.get('to')).toBe(DAY_FROM);
+      expect(request.request.params.get('status')).toBe('new,assigned,en_route,in_progress');
+      request.flush({ data: outstanding });
+      await settle();
+    }
+
+    it('loads the open jobs of every earlier day, oldest first', async () => {
+      await answerDay([earlier(4, 9), earlier(3, 2)]);
+      expect(store.outstanding().map((job) => job.id)).toEqual([3, 4]);
+    });
+
+    it('shows the day even when they cannot be loaded', async () => {
+      http.expectOne(isDayJobsRequest).flush({ data: [jobSummary({ id: 1 })] });
+      http.expectOne('/api/technicians').flush({ data: [technician()] });
+      http.expectOne(isOutstandingRequest).flush(null, { status: 500, statusText: 'Error' });
+      await settle();
+      expect(store.jobs().map((job) => job.id)).toEqual([1]);
+      expect(store.error()).toBeNull();
+      expect(store.outstandingError()?.status).toBe(500);
+    });
+
+    it('moves a job to another window, onto the day shown', async () => {
+      const job = earlier(3, 9);
+      await answerDay([job]);
+      const start = new Date(2026, 2, 10, 14);
+      const end = new Date(2026, 2, 10, 16);
+      const done = store.reschedule(job, start, end);
+      const request = http.expectOne('/api/jobs/3');
+      expect(request.request.method).toBe('PATCH');
+      expect(request.request.body).toEqual({
+        windowStart: start.toISOString(),
+        windowEnd: end.toISOString(),
+        expectedUpdatedAt: job.updatedAt,
+      });
+      request.flush(
+        jobDetail({
+          ...job,
+          windowStart: start.toISOString(),
+          windowEnd: end.toISOString(),
+          updatedAt: '2026-03-10T08:00:00.000Z',
+        }),
+      );
+      await done;
+      expect(store.outstanding()).toEqual([]);
+      expect(store.jobs().map((held) => held.id)).toEqual([3]);
+    });
+
+    it('loads the job again when someone changed it first', async () => {
+      const job = earlier(3, 9);
+      await answerDay([job]);
+      const done = store.reschedule(job, new Date(2026, 2, 10, 14), new Date(2026, 2, 10, 16));
+      http
+        .expectOne('/api/jobs/3')
+        .flush(
+          { error: { code: 'STALE_JOB', message: 'The job was changed by someone else' } },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await expect(done).rejects.toMatchObject({ status: 409 });
+      await settle();
+      http
+        .expectOne('/api/jobs/3')
+        .flush(jobDetail({ ...job, status: 'done', updatedAt: '2026-03-10T08:00:00.000Z' }));
+      await settle();
+      expect(store.outstanding()).toEqual([]);
     });
   });
 
@@ -181,10 +271,9 @@ describe('DispatchStore', () => {
   it('keeps the last data and reports the error when a load fails', async () => {
     await answerLoad([jobSummary({ id: 1 })]);
     void store.reload();
-    http
-      .expectOne((req) => req.url === '/api/jobs')
-      .flush(null, { status: 502, statusText: 'Bad Gateway' });
-    http.match('/api/technicians'); // cancelled with the failed jobs request
+    http.expectOne(isDayJobsRequest).flush(null, { status: 502, statusText: 'Bad Gateway' });
+    http.match('/api/technicians');
+    http.match(isOutstandingRequest); // cancelled with the failed jobs request
     await settle();
     expect(store.error()?.unreachable).toBe(true);
     expect(store.jobs().map((job) => job.id)).toEqual([1]);

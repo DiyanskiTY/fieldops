@@ -1,12 +1,18 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { firstValueFrom, forkJoin } from 'rxjs';
+import { catchError, firstValueFrom, forkJoin, map, of } from 'rxjs';
 
 import { ApiError, localError, toApiError } from '../api/api-error';
 import { JobsApi, TechniciansApi, toSummary, type JobChange } from '../api/fieldops-api';
 import type { JobSummary, Technician } from '../api/models';
 import { NOW } from '../clock';
 import { LIVE_CONNECTION } from '../live/live-connection';
-import { EMPTY_STATE, reduce, type DayWindow, type DispatchAction } from './dispatch-state';
+import {
+  EMPTY_STATE,
+  OPEN_STATUSES,
+  reduce,
+  type DayWindow,
+  type DispatchAction,
+} from './dispatch-state';
 
 /** Local midnight of the date's day. */
 export function startOfDay(date: Date): Date {
@@ -21,7 +27,8 @@ export function dayWindow(day: Date): DayWindow {
 
 /**
  * The dispatcher's live picture of one day: its jobs and the technicians with their shifts and
- * positions. It loads the day over HTTP, then keeps it current from the live connection, and
+ * positions, and the jobs outstanding from earlier days (not finished on their day), so that
+ * none is missed whichever day is shown. It loads the day over HTTP, then keeps it current from the live connection, and
  * loads it again whenever the connection comes back (events are not replayed). The board's
  * drag-and-drop changes go through it, shown at once and undone if the API refuses them.
  *
@@ -55,6 +62,15 @@ export class DispatchStore {
   readonly liveState = this.connection.state;
   /** Jobs with a change on its way to the API. */
   readonly pending = signal<ReadonlySet<number>>(new Set());
+  /** Open jobs whose window ended before today, oldest first. */
+  readonly outstanding = computed<JobSummary[]>(() =>
+    [...this.state().outstanding.values()].sort(
+      (a, b) => a.windowStart.localeCompare(b.windowStart) || a.id - b.id,
+    ),
+  );
+  /** Why the outstanding jobs could not be loaded (the day still is); null after a good load. */
+  readonly outstandingError = signal<ApiError | null>(null);
+  private readonly now = inject(NOW);
 
   constructor() {
     const subscriptions = [
@@ -79,18 +95,35 @@ export class DispatchStore {
   async reload(): Promise<void> {
     const load = ++this.loadCount;
     const window = dayWindow(this.day());
+    const today = startOfDay(this.now()).toISOString();
     const sinceLoad: DispatchAction[] = [];
     this.sinceLoad = sinceLoad;
     this.loading.set(true);
     try {
-      const [jobs, technicians] = await firstValueFrom(
-        forkJoin([this.jobsApi.list(window), this.techniciansApi.list()]),
+      const [jobs, technicians, earlier] = await firstValueFrom(
+        forkJoin([
+          this.jobsApi.list(window),
+          this.techniciansApi.list(),
+          // A problem with these must not keep the day from showing.
+          this.jobsApi.list({ to: today, status: OPEN_STATUSES }).pipe(
+            map((outstanding) => ({ outstanding, error: null })),
+            catchError((error: unknown) => of({ outstanding: [], error: toApiError(error) })),
+          ),
+        ]),
       );
       if (load !== this.loadCount) return;
-      let state = reduce(EMPTY_STATE, { type: 'loaded', window, jobs, technicians });
+      let state = reduce(EMPTY_STATE, {
+        type: 'loaded',
+        window,
+        jobs,
+        technicians,
+        today,
+        outstanding: earlier.outstanding,
+      });
       for (const action of sinceLoad) state = reduce(state, action);
       this.state.set(state);
       this.error.set(null);
+      this.outstandingError.set(earlier.error);
     } catch (error) {
       if (load === this.loadCount) this.error.set(toApiError(error));
     } finally {
@@ -121,6 +154,28 @@ export class DispatchStore {
       status: 'new',
       technician: null,
     }));
+  }
+
+  /**
+   * Moves the job to another time window, such as a job outstanding from an earlier day to
+   * today. Only if nobody changed the job since it was shown: else 409, and the job is loaded
+   * again. Rejects with an ApiError.
+   */
+  async reschedule(job: JobSummary, windowStart: Date, windowEnd: Date): Promise<void> {
+    try {
+      const saved = await firstValueFrom(
+        this.jobsApi.update(job.id, {
+          windowStart: windowStart.toISOString(),
+          windowEnd: windowEnd.toISOString(),
+          expectedUpdatedAt: job.updatedAt,
+        }),
+      );
+      this.dispatch({ type: 'saved', job: toSummary(saved) });
+    } catch (error) {
+      const apiError = toApiError(error);
+      if (apiError.status === 409) void this.refreshJob(job.id);
+      throw apiError;
+    }
   }
 
   private dispatch(action: DispatchAction): void {

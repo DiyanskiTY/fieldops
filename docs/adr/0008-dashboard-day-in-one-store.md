@@ -12,6 +12,7 @@ The board and the map show the same day. Its jobs and positions arrive three way
 - Every change goes through one pure `reduce(state, action)`. A job is replaced only by a copy with the same or a newer `updatedAt`, and a position only by a newer one, so the order things arrive in does not matter, and applying a change twice does no harm.
 - The store loads the day again every time the live connection (re)connects, and when the dispatcher shows another day. A load's answer replaces the day, and everything that arrived while it was on its way (live events, answers to drags) is applied again on top of it: the answer may have been read before them. Without this, a job changed in the moment between the read and the answer would show its old state, and one that moved into or out of the day then would be missing or left behind.
 - A drag is shown at once, sent with the job's `updatedAt` and a new `opId` (ADR 3), and undone if the API refuses it. A 409 also loads that job again, and the dispatcher is told someone else was first.
+- The store also holds the jobs outstanding from earlier days (open, their window ended before today), whichever day is shown. They come with every load of the day, and the same reducer keeps them: a live event or a reschedule takes a job out once it is finished or moved, and puts one in that becomes outstanding. A failure to load them is reported on its own and does not keep the day from showing.
 - The job detail page does not use the store: it loads its job again whenever a live event says the job changed.
 
 ## Consequences

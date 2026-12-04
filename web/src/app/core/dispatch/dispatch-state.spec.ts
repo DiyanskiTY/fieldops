@@ -7,14 +7,28 @@ const TOMORROW: DayWindow = { from: '2026-03-10T22:00:00.000Z', to: '2026-03-11T
 
 const at = (minute: number) => `2026-03-10T08:${String(minute).padStart(2, '0')}:00.000Z`;
 
-function loaded(jobs: JobSummary[] = [], window = TODAY): DispatchState {
+function loaded(
+  jobs: JobSummary[] = [],
+  window = TODAY,
+  outstanding: JobSummary[] = [],
+): DispatchState {
   return reduce(EMPTY_STATE, {
     type: 'loaded',
     window,
     jobs,
     technicians: [technician({ id: 2 }), technician({ id: 4, name: 'Nikolay Dimitrov' })],
+    today: TODAY.from,
+    outstanding,
   });
 }
+
+/** A job of 8 March, two days before TODAY. */
+const earlier = (overrides: Partial<JobSummary>) =>
+  jobSummary({
+    windowStart: '2026-03-08T07:00:00.000Z',
+    windowEnd: '2026-03-08T09:00:00.000Z',
+    ...overrides,
+  });
 
 describe('reduce', () => {
   describe('loaded', () => {
@@ -33,6 +47,8 @@ describe('reduce', () => {
         window: TODAY,
         jobs: [jobSummary({ id: 1, updatedAt: at(0) })],
         technicians: [],
+        today: TODAY.from,
+        outstanding: [],
       });
       expect([...again.jobs.values()].map((job) => job.updatedAt)).toEqual([at(0)]);
       expect(again.technicians.size).toBe(0);
@@ -41,9 +57,68 @@ describe('reduce', () => {
         window: TOMORROW,
         jobs: [],
         technicians: [],
+        today: TODAY.from,
+        outstanding: [],
       });
       expect(tomorrow.window).toEqual(TOMORROW);
       expect(tomorrow.jobs.size).toBe(0);
+    });
+  });
+
+  describe('outstanding jobs', () => {
+    it('keeps the open jobs whose window ended before today', () => {
+      const state = loaded([], TODAY, [
+        earlier({ id: 1, status: 'new' }),
+        earlier({ id: 2, status: 'in_progress' }),
+        // Overnight into today: on today's board, not outstanding.
+        earlier({ id: 3, windowEnd: '2026-03-09T23:00:00.000Z' }),
+        earlier({ id: 4, status: 'done' }),
+      ]);
+      expect([...state.outstanding.keys()]).toEqual([1, 2]);
+    });
+
+    it('lets a job go once it is finished, cancelled or moved to today', () => {
+      const state = loaded([], TODAY, [
+        earlier({ id: 1, updatedAt: at(1) }),
+        earlier({ id: 2, updatedAt: at(1) }),
+        earlier({ id: 3, updatedAt: at(1) }),
+      ]);
+      const change = (job: JobSummary) => (held: DispatchState) =>
+        reduce(held, { type: 'job.changed', job });
+      const after = [
+        change(earlier({ id: 1, status: 'done', updatedAt: at(2) })),
+        change(earlier({ id: 2, status: 'cancelled', updatedAt: at(2) })),
+        change(
+          jobSummary({
+            id: 3,
+            windowStart: '2026-03-10T09:00:00.000Z',
+            windowEnd: '2026-03-10T11:00:00.000Z',
+            updatedAt: at(2),
+          }),
+        ),
+      ].reduce((held, apply) => apply(held), state);
+      expect(after.outstanding.size).toBe(0);
+      expect([...after.jobs.keys()]).toEqual([3]);
+    });
+
+    it('takes in a job that becomes outstanding, but not an older copy of one moved on', () => {
+      const moved = loaded([jobSummary({ id: 5, updatedAt: at(3) })], TODAY, []);
+      const older = reduce(moved, {
+        type: 'job.changed',
+        job: earlier({ id: 5, updatedAt: at(1) }),
+      });
+      expect(older.outstanding.size).toBe(0);
+
+      const reopened = reduce(loaded(), {
+        type: 'job.changed',
+        job: earlier({ id: 6, status: 'assigned', updatedAt: at(4) }),
+      });
+      expect([...reopened.outstanding.keys()]).toEqual([6]);
+    });
+
+    it('forgets a removed job', () => {
+      const state = loaded([], TODAY, [earlier({ id: 1 })]);
+      expect(reduce(state, { type: 'job.removed', id: 1 }).outstanding.size).toBe(0);
     });
   });
 

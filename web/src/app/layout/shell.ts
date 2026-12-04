@@ -57,6 +57,8 @@ export class Shell {
 
   protected readonly user = this.session.user;
   protected readonly liveState = this.store.liveState;
+  /** Jobs outstanding from earlier days, counted on the Board link so they are seen anywhere. */
+  protected readonly outstandingCount = computed(() => this.store.outstanding().length);
   protected readonly liveLabel = computed(() => LIVE_LABELS[this.liveState()]);
 
   protected readonly navItems: readonly NavItem[] = [

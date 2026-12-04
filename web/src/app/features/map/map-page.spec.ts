@@ -9,6 +9,11 @@ import { DispatchStore } from '../../core/dispatch/dispatch-store';
 import { LIVE_CONNECTION } from '../../core/live/live-connection';
 import { OPENED_FROM_MAP } from '../../shared/back-link';
 import { FakeLiveConnection } from '../../testing/fake-live-connection';
+import {
+  answerOutstanding,
+  isDayJobsRequest,
+  isOutstandingRequest,
+} from '../../testing/dispatch-requests';
 import { jobSummary, technician } from '../../testing/fixtures';
 import { MapPage } from './map-page';
 
@@ -73,8 +78,9 @@ describe('MapPage', () => {
     });
 
     fixture = TestBed.createComponent(MapPage);
-    http.expectOne((req) => req.url === '/api/jobs').flush({ data: [ROUTER_SETUP, BOILER] });
+    http.expectOne(isDayJobsRequest).flush({ data: [ROUTER_SETUP, BOILER] });
     http.expectOne('/api/technicians').flush({ data: [technician()] });
+    answerOutstanding(http);
     await settle();
     await fixture.whenStable();
   });
@@ -166,10 +172,11 @@ describe('MapPage', () => {
     async function showTomorrow(jobs: JobSummary[]): Promise<void> {
       (page().querySelector('[data-testid="next-day"] button') as HTMLButtonElement).click();
       await fixture.whenStable();
-      const request = http.expectOne((req) => req.url === '/api/jobs');
+      const request = http.expectOne(isDayJobsRequest);
       expect(request.request.params.get('from')).toBe(tomorrow.toISOString());
       request.flush({ data: jobs });
       http.expectOne('/api/technicians').flush({ data: [technician()] });
+      answerOutstanding(http);
       await settle();
       await fixture.whenStable();
     }
@@ -188,8 +195,9 @@ describe('MapPage', () => {
       expect(card()).toBeNull();
       (page().querySelector('[data-testid="today"] button') as HTMLButtonElement).click();
       await fixture.whenStable();
-      http.expectOne((req) => req.url === '/api/jobs').flush({ data: [ROUTER_SETUP, BOILER] });
+      http.expectOne(isDayJobsRequest).flush({ data: [ROUTER_SETUP, BOILER] });
       http.expectOne('/api/technicians').flush({ data: [technician()] });
+      answerOutstanding(http);
       await settle();
       await fixture.whenStable();
       expect(card()).toBeNull();
@@ -205,18 +213,18 @@ describe('MapPage', () => {
     it('says so when it cannot be loaded, and loads it again on request', async () => {
       (page().querySelector('[data-testid="next-day"] button') as HTMLButtonElement).click();
       await fixture.whenStable();
-      http
-        .expectOne((req) => req.url === '/api/jobs')
-        .flush(null, { status: 502, statusText: 'Bad Gateway' });
+      http.expectOne(isDayJobsRequest).flush(null, { status: 502, statusText: 'Bad Gateway' });
       http.match('/api/technicians');
+      http.match(isOutstandingRequest);
       await settle();
       await fixture.whenStable();
       expect(page().querySelector('[data-testid="map-error"]')?.textContent).toContain(
         'could not be loaded',
       );
       (page().querySelector('[data-testid="map-error"] button') as HTMLButtonElement).click();
-      http.expectOne((req) => req.url === '/api/jobs').flush({ data: [] });
+      http.expectOne(isDayJobsRequest).flush({ data: [] });
       http.expectOne('/api/technicians').flush({ data: [] });
+      answerOutstanding(http);
       await settle();
       await fixture.whenStable();
       expect(page().querySelector('[data-testid="map-error"]')).toBeNull();

@@ -24,8 +24,8 @@ import type {
  */
 
 export interface JobListFilter {
-  /** Jobs whose window ends after this instant (ISO). */
-  from: string;
+  /** Jobs whose window ends after this instant (ISO); none for every job before `to`. */
+  from?: string;
   /** Jobs whose window starts before this instant (ISO). */
   to: string;
   status?: readonly JobStatus[];
@@ -41,7 +41,8 @@ export class JobsApi {
   private readonly http = inject(HttpClient);
 
   list({ from, to, status }: JobListFilter): Observable<JobSummary[]> {
-    let params = new HttpParams().set('from', from).set('to', to);
+    let params = new HttpParams().set('to', to);
+    if (from !== undefined) params = params.set('from', from);
     if (status?.length) params = params.set('status', status.join(','));
     return this.http.get<JobList>('/api/jobs', { params }).pipe(map((list) => list.data));
   }

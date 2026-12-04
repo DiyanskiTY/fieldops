@@ -13,9 +13,11 @@ import { DaySwitcher } from '../../shared/day-switcher';
 import { STATUS_LABELS } from '../../shared/job-labels';
 import { boardColumns, workload } from './board-columns';
 import { JobCard } from './job-card';
+import { OutstandingJobs } from './outstanding-jobs';
 
 /**
- * The day's jobs by status, with the technicians above them. A job is assigned by dropping it
+ * The day's jobs by status, with the technicians above them and, above those, the jobs
+ * outstanding from earlier days. A job is assigned by dropping it
  * on a technician, and taken back by dropping it on the New column; the board shows the
  * change at once and puts the job back if the API refuses it.
  */
@@ -31,6 +33,7 @@ import { JobCard } from './job-card';
     ToggleSwitchModule,
     JobCard,
     DaySwitcher,
+    OutstandingJobs,
   ],
   templateUrl: './board-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

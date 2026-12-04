@@ -1,8 +1,8 @@
-import type { JobSummary, LiveEvent, Technician } from '../api/models';
+import type { JobStatus, JobSummary, LiveEvent, Technician } from '../api/models';
 
 /*
  * What the dashboard knows about the day it shows: its jobs and the technicians, with their
- * shifts and positions. Changes come from three places: a load over HTTP, the dispatcher's own
+ * shifts and positions; and the jobs outstanding from earlier days, so none is forgotten. Changes come from three places: a load over HTTP, the dispatcher's own
  * changes (shown at once, then the API's answer), and live events. A load replaces everything;
  * every other action leaves an older copy of a job, or an older position, unable to replace a
  * newer one. So those can arrive in any order and be applied twice, which DispatchStore relies
@@ -20,13 +20,41 @@ export interface DispatchState {
   window: DayWindow | null;
   jobs: ReadonlyMap<number, JobSummary>;
   technicians: ReadonlyMap<number, Technician>;
+  /** The start of today (ISO) at the last load: what was not finished before it is outstanding. */
+  today: string | null;
+  /** Jobs outstanding from earlier days (see isOutstanding), whichever day is shown. */
+  outstanding: ReadonlyMap<number, JobSummary>;
 }
 
-export const EMPTY_STATE: DispatchState = { window: null, jobs: new Map(), technicians: new Map() };
+export const EMPTY_STATE: DispatchState = {
+  window: null,
+  jobs: new Map(),
+  technicians: new Map(),
+  today: null,
+  outstanding: new Map(),
+};
+
+/** Not done and not cancelled: still to be worked on. */
+export const OPEN_STATUSES: readonly JobStatus[] = ['new', 'assigned', 'en_route', 'in_progress'];
+
+/**
+ * Outstanding: still open although its window ended before today, so it was missed, put off
+ * or not finished on its day, and needs to be done or moved to another day.
+ */
+export const isOutstanding = (job: JobSummary, today: string): boolean =>
+  OPEN_STATUSES.includes(job.status) && new Date(job.windowEnd) <= new Date(today);
 
 export type DispatchAction =
-  /** The window as the API answered a load over HTTP: replaces everything. */
-  | { type: 'loaded'; window: DayWindow; jobs: JobSummary[]; technicians: Technician[] }
+  /** The API's answer to a load over HTTP: replaces everything. */
+  | {
+      type: 'loaded';
+      window: DayWindow;
+      jobs: JobSummary[];
+      technicians: Technician[];
+      today: string;
+      /** The open jobs from before today; those whose window ended before it are kept. */
+      outstanding: JobSummary[];
+    }
   /** The API's answer to one of the dispatcher's own changes. */
   | { type: 'saved'; job: JobSummary }
   /** Shown while a change is on its way: the job as it will be, with the updatedAt it had. */
@@ -42,6 +70,12 @@ export function reduce(state: DispatchState, action: DispatchAction): DispatchSt
         window: action.window,
         jobs: new Map(action.jobs.map((job) => [job.id, job])),
         technicians: new Map(action.technicians.map((technician) => [technician.id, technician])),
+        today: action.today,
+        outstanding: new Map(
+          action.outstanding
+            .filter((job) => isOutstanding(job, action.today))
+            .map((job) => [job.id, job]),
+        ),
       };
     case 'job.changed':
     case 'saved':
@@ -74,24 +108,44 @@ const overlaps = (job: JobSummary, window: DayWindow) =>
   new Date(job.windowEnd) > new Date(window.from) &&
   new Date(job.windowStart) < new Date(window.to);
 
-/** Puts the job in (or takes it out when its window moved away) if `accept` allows it. */
+/**
+ * Puts the job in the day and the outstanding jobs where it belongs, and takes it out where
+ * it no longer does (its window moved, it was finished), if `accept` allows the change.
+ */
 function putJob(
   state: DispatchState,
   job: JobSummary,
   accept: (held: JobSummary) => boolean,
 ): DispatchState {
-  if (state.window === null) return state;
-  const held = state.jobs.get(job.id);
+  if (state.window === null || state.today === null) return state;
+  const held = state.jobs.get(job.id) ?? state.outstanding.get(job.id);
   if (held !== undefined && !accept(held)) return state;
-  if (!overlaps(job, state.window)) return withoutJob(state, job.id);
-  return { ...state, jobs: new Map(state.jobs).set(job.id, job) };
+  return {
+    ...state,
+    jobs: withJob(state.jobs, job.id, overlaps(job, state.window) ? job : null),
+    outstanding: withJob(state.outstanding, job.id, isOutstanding(job, state.today) ? job : null),
+  };
+}
+
+/** The jobs with this one put in, or taken out (null). */
+function withJob(
+  jobs: ReadonlyMap<number, JobSummary>,
+  id: number,
+  job: JobSummary | null,
+): ReadonlyMap<number, JobSummary> {
+  if (job !== null) return new Map(jobs).set(id, job);
+  if (!jobs.has(id)) return jobs;
+  const without = new Map(jobs);
+  without.delete(id);
+  return without;
 }
 
 function withoutJob(state: DispatchState, id: number): DispatchState {
-  if (!state.jobs.has(id)) return state;
-  const jobs = new Map(state.jobs);
-  jobs.delete(id);
-  return { ...state, jobs };
+  const jobs = withJob(state.jobs, id, null);
+  const outstanding = withJob(state.outstanding, id, null);
+  return jobs === state.jobs && outstanding === state.outstanding
+    ? state
+    : { ...state, jobs, outstanding };
 }
 
 function updateTechnician(
