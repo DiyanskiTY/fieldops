@@ -18,11 +18,10 @@ import { finalize } from 'rxjs';
 
 import { toApiError, type ApiError } from '../../core/api/api-error';
 import { CustomersApi } from '../../core/api/fieldops-api';
+import { CUSTOMER_LIMITS } from '../../core/api/limits';
 import type { Customer, CustomerCreate } from '../../core/api/models';
 import { PointPicker, type Point } from '../../shared/point-picker';
-
-/** The API's limits (CUSTOMER_LIMITS in api/src/modules/customers/customers.router.ts). */
-export const CUSTOMER_LIMITS = { name: 160, phone: 40, email: 255, address: 255 } as const;
+import { applyServerErrors } from '../../shared/server-errors';
 
 type Field = 'name' | 'phone' | 'email' | 'address';
 
@@ -64,7 +63,6 @@ export class CustomerDialog {
   protected readonly saving = signal(false);
   protected readonly submitted = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly serverErrors = signal<Partial<Record<Field, string>>>({});
 
   constructor() {
     // A fresh form each time the dialog opens.
@@ -89,7 +87,6 @@ export class CustomerDialog {
   protected save(): void {
     this.submitted.set(true);
     this.error.set(null);
-    this.serverErrors.set({});
     if (this.form.invalid || this.saving()) return;
     if (this.pickOnMap() && this.point() === null) {
       this.error.set('Click on the map where the customer is.');
@@ -127,7 +124,6 @@ export class CustomerDialog {
     this.point.set(customer ? { lat: customer.lat, lng: customer.lng } : null);
     this.submitted.set(false);
     this.error.set(null);
-    this.serverErrors.set({});
   }
 
   private showSaveError(error: ApiError): void {
@@ -143,13 +139,8 @@ export class CustomerDialog {
       );
       return;
     }
-    const fields: Partial<Record<Field, string>> = {};
-    for (const { field, message } of error.details) {
-      if (field === 'name' || field === 'phone' || field === 'email' || field === 'address') {
-        fields[field] = message;
-      }
-    }
-    this.serverErrors.set(fields);
-    if (Object.keys(fields).length === 0) this.error.set(error.message);
+    const rest = applyServerErrors(this.form, error.details);
+    if (error.details.length === 0) this.error.set(error.message);
+    else if (rest.length > 0) this.error.set(rest.join(' · '));
   }
 }

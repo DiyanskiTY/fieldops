@@ -9,7 +9,6 @@ import type { components } from './schema';
 
 type Schemas = components['schemas'];
 
-export type Health = Schemas['Health'];
 export type User = Schemas['User'];
 export type UserRole = User['role'];
 export type LoginRequest = Schemas['LoginRequest'];

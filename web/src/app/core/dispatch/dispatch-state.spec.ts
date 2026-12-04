@@ -1,6 +1,6 @@
 import type { JobSummary } from '../api/models';
 import { jobSummary, technician } from '../../testing/fixtures';
-import { DayWindow, DispatchState, EMPTY_STATE, reduce } from './dispatch-state';
+import { DayWindow, DispatchAction, DispatchState, EMPTY_STATE, reduce } from './dispatch-state';
 
 const TODAY: DayWindow = { from: '2026-03-09T22:00:00.000Z', to: '2026-03-10T22:00:00.000Z' };
 const TOMORROW: DayWindow = { from: '2026-03-10T22:00:00.000Z', to: '2026-03-11T22:00:00.000Z' };
@@ -25,53 +25,25 @@ describe('reduce', () => {
       expect([...state.technicians.keys()]).toEqual([2, 4]);
     });
 
-    it('keeps a job that changed live while the load was on its way', () => {
-      const live = reduce(loaded([jobSummary({ id: 1, updatedAt: at(0) })]), {
-        type: 'job.changed',
-        job: jobSummary({ id: 1, status: 'assigned', updatedAt: at(5) }),
-      });
-      const reloaded = reduce(live, {
+    it('replaces everything held, for the same day or another', () => {
+      // DispatchStore applies what arrived during the load again on top (its spec covers that).
+      const today = loaded([jobSummary({ id: 1, updatedAt: at(9) }), jobSummary({ id: 2 })]);
+      const again = reduce(today, {
         type: 'loaded',
         window: TODAY,
-        jobs: [jobSummary({ id: 1, status: 'new', updatedAt: at(1) })],
-        technicians: [],
-      });
-      expect(reloaded.jobs.get(1)?.status).toBe('assigned');
-    });
-
-    it('drops jobs the new load does not have, and starts over for another day', () => {
-      const today = loaded([jobSummary({ id: 1, updatedAt: at(9) })]);
-      expect(
-        reduce(today, { type: 'loaded', window: TODAY, jobs: [], technicians: [] }).jobs.size,
-      ).toBe(0);
-      const tomorrow = reduce(today, {
-        type: 'loaded',
-        window: TOMORROW,
         jobs: [jobSummary({ id: 1, updatedAt: at(0) })],
         technicians: [],
       });
-      expect(tomorrow.jobs.get(1)?.updatedAt).toBe(at(0));
-    });
-
-    it('keeps a position newer than the one in the load', () => {
-      const moved = reduce(loaded(), {
-        type: 'technician.position',
-        technicianId: 2,
-        position: { lat: 42.43, lng: 25.64, accuracy: 5, at: at(5) },
-      });
-      const reloaded = reduce(moved, {
+      expect([...again.jobs.values()].map((job) => job.updatedAt)).toEqual([at(0)]);
+      expect(again.technicians.size).toBe(0);
+      const tomorrow = reduce(today, {
         type: 'loaded',
-        window: TODAY,
+        window: TOMORROW,
         jobs: [],
-        technicians: [
-          technician({
-            id: 2,
-            onShift: true,
-            position: { lat: 42.4, lng: 25.6, accuracy: 9, at: at(1) },
-          }),
-        ],
+        technicians: [],
       });
-      expect(reloaded.technicians.get(2)?.position?.lat).toBe(42.43);
+      expect(tomorrow.window).toEqual(TOMORROW);
+      expect(tomorrow.jobs.size).toBe(0);
     });
   });
 
@@ -149,6 +121,11 @@ describe('reduce', () => {
       expect(reduce(state, { type: 'reverted', job: before }).jobs.get(1)).toEqual(before);
     });
 
+    it('are not shown over a newer copy', () => {
+      const newer = loaded([jobSummary({ id: 1, status: 'cancelled', updatedAt: at(6) })]);
+      expect(reduce(newer, { type: 'optimistic', job: shown })).toBe(newer);
+    });
+
     it('are not undone over a newer copy that arrived meanwhile', () => {
       const state = reduce(reduce(loaded([before]), { type: 'optimistic', job: shown }), {
         type: 'job.changed',
@@ -204,4 +181,34 @@ describe('reduce', () => {
       );
     });
   });
+
+  it('ends the same whatever order changes arrive in, and when one arrives twice', () => {
+    const changes: DispatchAction[] = [
+      { type: 'job.changed', job: jobSummary({ id: 1, status: 'assigned', updatedAt: at(3) }) },
+      { type: 'saved', job: jobSummary({ id: 1, status: 'en_route', updatedAt: at(5) }) },
+      { type: 'job.changed', job: jobSummary({ id: 7, updatedAt: at(4) }) },
+      {
+        type: 'technician.position',
+        technicianId: 2,
+        position: { lat: 42.43, lng: 25.64, accuracy: 5, at: at(6) },
+      },
+      {
+        type: 'technician.position',
+        technicianId: 2,
+        position: { lat: 42.41, lng: 25.61, accuracy: 5, at: at(2) },
+      },
+    ];
+    const start = loaded([jobSummary({ id: 1, updatedAt: at(1) })]);
+    const apply = (order: DispatchAction[]) => order.reduce(reduce, start);
+    const expected = apply(changes);
+    expect(expected.jobs.get(1)?.status).toBe('en_route');
+    expect(expected.technicians.get(2)?.position?.lat).toBe(42.43);
+    for (const order of [[...changes].reverse(), [...changes, ...changes], rotate(changes, 2)]) {
+      expect(apply(order)).toEqual(expected);
+    }
+  });
 });
+
+function rotate<T>(items: T[], by: number): T[] {
+  return [...items.slice(by), ...items.slice(0, by)];
+}

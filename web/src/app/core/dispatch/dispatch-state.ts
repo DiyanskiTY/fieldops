@@ -2,9 +2,11 @@ import type { JobSummary, LiveEvent, Technician } from '../api/models';
 
 /*
  * What the dashboard knows about the day it shows: its jobs and the technicians, with their
- * shifts and positions. Changes come from three places: a load over HTTP, the answers to the
- * dispatcher's own changes, and live events. reduce() merges them so that an older copy of a
- * job never replaces a newer one, whatever order they arrive in. Pure: DispatchStore runs it.
+ * shifts and positions. Changes come from three places: a load over HTTP, the dispatcher's own
+ * changes (shown at once, then the API's answer), and live events. A load replaces everything;
+ * every other action leaves an older copy of a job, or an older position, unable to replace a
+ * newer one. So those can arrive in any order and be applied twice, which DispatchStore relies
+ * on: it applies what arrived during a load again on top of the load's answer. Pure.
  */
 
 /** The time the dashboard shows: jobs whose window overlaps [from, to). ISO instants. */
@@ -23,11 +25,11 @@ export interface DispatchState {
 export const EMPTY_STATE: DispatchState = { window: null, jobs: new Map(), technicians: new Map() };
 
 export type DispatchAction =
-  /** A fresh load of the window over HTTP. */
+  /** The window as the API answered a load over HTTP: replaces everything. */
   | { type: 'loaded'; window: DayWindow; jobs: JobSummary[]; technicians: Technician[] }
   /** The API's answer to one of the dispatcher's own changes. */
   | { type: 'saved'; job: JobSummary }
-  /** Shown while a change is on its way (same updatedAt as the job it changes). */
+  /** Shown while a change is on its way: the job as it will be, with the updatedAt it had. */
   | { type: 'optimistic'; job: JobSummary }
   /** The change failed: the job as it was before, unless something newer came meanwhile. */
   | { type: 'reverted'; job: JobSummary }
@@ -36,12 +38,15 @@ export type DispatchAction =
 export function reduce(state: DispatchState, action: DispatchAction): DispatchState {
   switch (action.type) {
     case 'loaded':
-      return load(state, action.window, action.jobs, action.technicians);
+      return {
+        window: action.window,
+        jobs: new Map(action.jobs.map((job) => [job.id, job])),
+        technicians: new Map(action.technicians.map((technician) => [technician.id, technician])),
+      };
     case 'job.changed':
     case 'saved':
-      return putJob(state, action.job, (held) => !isOlder(action.job, held));
     case 'optimistic':
-      return putJob(state, action.job, () => true);
+      return putJob(state, action.job, (held) => !isOlder(action.job, held));
     case 'reverted':
       // Only over the optimistic copy, which kept the updatedAt of the job it changed.
       return putJob(state, action.job, (held) => held.updatedAt === action.job.updatedAt);
@@ -68,39 +73,6 @@ const isOlder = (job: JobSummary, than: JobSummary) => job.updatedAt < than.upda
 const overlaps = (job: JobSummary, window: DayWindow) =>
   new Date(job.windowEnd) > new Date(window.from) &&
   new Date(job.windowStart) < new Date(window.to);
-
-function load(
-  state: DispatchState,
-  window: DayWindow,
-  jobs: JobSummary[],
-  technicians: Technician[],
-): DispatchState {
-  const sameWindow = state.window?.from === window.from && state.window.to === window.to;
-  const keepNewer = <T>(loaded: T, held: T | undefined, newer: (held: T) => boolean) =>
-    sameWindow && held !== undefined && newer(held) ? held : loaded;
-  return {
-    window,
-    jobs: new Map(
-      jobs.map((job) => [
-        job.id,
-        keepNewer(job, state.jobs.get(job.id), (held) => isOlder(job, held)),
-      ]),
-    ),
-    technicians: new Map(
-      technicians.map((technician) => {
-        const held = state.technicians.get(technician.id);
-        const position = keepNewer(
-          technician.position,
-          held?.position,
-          (heldPosition) =>
-            heldPosition !== null &&
-            (technician.position === null || heldPosition.at > technician.position.at),
-        );
-        return [technician.id, technician.onShift ? { ...technician, position } : technician];
-      }),
-    ),
-  };
-}
 
 /** Puts the job in (or takes it out when its window moved away) if `accept` allows it. */
 function putJob(

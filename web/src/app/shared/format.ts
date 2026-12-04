@@ -52,11 +52,3 @@ export function formatDateTime(value: string): string {
 export function formatDay(day: Date): string {
   return LONG_DAY.format(day);
 }
-
-/** "just now", "5 min ago", "2 h ago" */
-export function timeAgo(value: string, now: Date): string {
-  const minutes = Math.max(0, Math.floor((now.getTime() - new Date(value).getTime()) / 60_000));
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  return `${Math.floor(minutes / 60)} h ago`;
-}

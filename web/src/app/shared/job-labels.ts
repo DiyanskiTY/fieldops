@@ -1,4 +1,4 @@
-import type { JobCapability, JobEvent, JobPriority, JobStatus } from '../core/api/models';
+import type { JobEvent, JobPriority, JobStatus } from '../core/api/models';
 
 /*
  * How statuses, priorities and actions are named and coloured everywhere in the dashboard. The
@@ -13,6 +13,18 @@ export const STATUS_LABELS: Record<JobStatus, string> = {
   done: 'Done',
   cancelled: 'Cancelled',
 };
+
+/**
+ * The statuses the board and the map show, in the order a job moves through them. Cancelled
+ * jobs are left off (the board shows them on request).
+ */
+export const BOARD_STATUSES: readonly JobStatus[] = [
+  'new',
+  'assigned',
+  'en_route',
+  'in_progress',
+  'done',
+];
 
 /** PrimeNG Tag severities. */
 export type Severity = 'secondary' | 'info' | 'warn' | 'success' | 'danger' | 'contrast';
@@ -52,16 +64,6 @@ export const PRIORITY_SEVERITY: Record<JobPriority, Severity> = {
 
 /** Higher first when jobs share a start time. */
 export const PRIORITY_RANK: Record<JobPriority, number> = { urgent: 3, high: 2, normal: 1, low: 0 };
-
-export const ACTION_LABELS: Record<JobCapability, string> = {
-  assign: 'Assign',
-  unassign: 'Unassign',
-  start: 'Start',
-  arrive: 'Arrive',
-  complete: 'Complete',
-  cancel: 'Cancel job',
-  edit: 'Edit',
-};
 
 /** One line of a job's history, e.g. "Assigned to Georgi Ivanov". */
 export function describeEvent(event: JobEvent): string {

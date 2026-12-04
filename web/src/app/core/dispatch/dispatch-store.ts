@@ -1,14 +1,12 @@
-import { computed, DestroyRef, inject, Injectable, InjectionToken, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, forkJoin } from 'rxjs';
 
 import { ApiError, localError, toApiError } from '../api/api-error';
 import { JobsApi, TechniciansApi, toSummary, type JobChange } from '../api/fieldops-api';
 import type { JobSummary, Technician } from '../api/models';
+import { NOW } from '../clock';
 import { LIVE_CONNECTION } from '../live/live-connection';
 import { EMPTY_STATE, reduce, type DayWindow, type DispatchAction } from './dispatch-state';
-
-/** The clock the store's "today" comes from; specs replace it. */
-export const NOW = new InjectionToken<() => Date>('Now', { factory: () => () => new Date() });
 
 /** Local midnight of the date's day. */
 export function startOfDay(date: Date): Date {
@@ -27,6 +25,10 @@ export function dayWindow(day: Date): DayWindow {
  * loads it again whenever the connection comes back (events are not replayed). The board's
  * drag-and-drop changes go through it, shown at once and undone if the API refuses them.
  *
+ * A load's answer may be older than what arrived while it was on its way (a live event, the
+ * answer to a drag), so whatever arrives during a load is applied again on top of its answer;
+ * reduce() keeps the newer copy of each job, so nothing goes backwards (ADR 8).
+ *
  * Provided by the dispatcher layout (Shell), so it lives while a dispatcher is signed in.
  */
 @Injectable()
@@ -37,6 +39,8 @@ export class DispatchStore {
   private readonly state = signal(EMPTY_STATE);
   /** Only the latest load may change the state. */
   private loadCount = 0;
+  /** What arrived since the latest load started; null when no load is on its way. */
+  private sinceLoad: DispatchAction[] | null = null;
 
   /** Local midnight of the day shown. */
   readonly day = signal(startOfDay(inject(NOW)()));
@@ -75,18 +79,25 @@ export class DispatchStore {
   async reload(): Promise<void> {
     const load = ++this.loadCount;
     const window = dayWindow(this.day());
+    const sinceLoad: DispatchAction[] = [];
+    this.sinceLoad = sinceLoad;
     this.loading.set(true);
     try {
       const [jobs, technicians] = await firstValueFrom(
         forkJoin([this.jobsApi.list(window), this.techniciansApi.list()]),
       );
       if (load !== this.loadCount) return;
-      this.dispatch({ type: 'loaded', window, jobs, technicians });
+      let state = reduce(EMPTY_STATE, { type: 'loaded', window, jobs, technicians });
+      for (const action of sinceLoad) state = reduce(state, action);
+      this.state.set(state);
       this.error.set(null);
     } catch (error) {
       if (load === this.loadCount) this.error.set(toApiError(error));
     } finally {
-      if (load === this.loadCount) this.loading.set(false);
+      if (load === this.loadCount) {
+        this.sinceLoad = null;
+        this.loading.set(false);
+      }
     }
   }
 
@@ -113,6 +124,7 @@ export class DispatchStore {
   }
 
   private dispatch(action: DispatchAction): void {
+    this.sinceLoad?.push(action);
     this.state.update((state) => reduce(state, action));
   }
 

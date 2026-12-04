@@ -2,6 +2,7 @@ import {
   map as leafletMap,
   tileLayer,
   type LatLngExpression,
+  type Layer,
   type Map as LeafletMap,
 } from 'leaflet';
 
@@ -27,4 +28,29 @@ export function createMap(
   const map = leafletMap(element, { center, zoom });
   tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, maxZoom: 19 }).addTo(map);
   return map;
+}
+
+/**
+ * Keeps one layer on the map per item, by the item's id: removes the layers of items that are
+ * gone, updates the ones it has, and adds a layer for each new item. `layers` is the caller's
+ * record of what is on the map, kept up to date here.
+ */
+export function syncLayers<T extends { id: number }, L extends Layer>(
+  map: LeafletMap,
+  layers: Map<number, L>,
+  items: readonly T[],
+  draw: { create: (item: T) => L; update: (layer: L, item: T) => void },
+): void {
+  const ids = new Set(items.map((item) => item.id));
+  for (const [id, layer] of layers) {
+    if (!ids.has(id)) {
+      layer.remove();
+      layers.delete(id);
+    }
+  }
+  for (const item of items) {
+    const layer = layers.get(item.id);
+    if (layer) draw.update(layer, item);
+    else layers.set(item.id, draw.create(item).addTo(map));
+  }
 }

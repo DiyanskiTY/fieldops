@@ -8,7 +8,8 @@ import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
 import { changeErrorMessage, type ApiError } from '../../core/api/api-error';
 import type { JobStatus, JobSummary, Technician } from '../../core/api/models';
-import { DispatchStore, NOW, startOfDay } from '../../core/dispatch/dispatch-store';
+import { NOW } from '../../core/clock';
+import { DispatchStore, startOfDay } from '../../core/dispatch/dispatch-store';
 import { formatDay } from '../../shared/format';
 import { STATUS_LABELS } from '../../shared/job-labels';
 import { boardColumns, workload } from './board-columns';

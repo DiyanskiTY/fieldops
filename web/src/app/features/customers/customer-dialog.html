@@ -17,8 +17,10 @@
     <div class="flex flex-col gap-1.5">
       <label for="customer-name" class="text-sm font-medium text-color">Name</label>
       <input pInputText id="customer-name" formControlName="name" [maxlength]="limits.name" />
-      @if (showError('name') || serverErrors().name) {
-        <small class="text-red-700">{{ serverErrors().name ?? 'Enter the name.' }}</small>
+      @if (showError('name')) {
+        <small class="text-red-700" data-testid="name-error">{{
+          form.controls.name.getError('server') ?? 'Enter the name.'
+        }}</small>
       }
     </div>
 
@@ -34,8 +36,10 @@
           formControlName="phone"
           [maxlength]="limits.phone"
         />
-        @if (serverErrors().phone; as message) {
-          <small class="text-red-700">{{ message }}</small>
+        @if (showError('phone')) {
+          <small class="text-red-700">{{
+            form.controls.phone.getError('server') ?? 'Use at most ' + limits.phone + ' characters.'
+          }}</small>
         }
       </div>
       <div class="flex flex-col gap-1.5">
@@ -49,9 +53,9 @@
           formControlName="email"
           [maxlength]="limits.email"
         />
-        @if (showError('email') || serverErrors().email) {
-          <small class="text-red-700">{{
-            serverErrors().email ?? 'Enter a valid email address.'
+        @if (showError('email')) {
+          <small class="text-red-700" data-testid="email-error">{{
+            form.controls.email.getError('server') ?? 'Enter a valid email address.'
           }}</small>
         }
       </div>
@@ -66,8 +70,10 @@
         [maxlength]="limits.address"
         placeholder="e.g. General Gurko 54, Stara Zagora"
       />
-      @if (showError('address') || serverErrors().address) {
-        <small class="text-red-700">{{ serverErrors().address ?? 'Enter the address.' }}</small>
+      @if (showError('address')) {
+        <small class="text-red-700">{{
+          form.controls.address.getError('server') ?? 'Enter the address.'
+        }}</small>
       }
       @if (!pickOnMap()) {
         <small class="text-muted-color">
@@ -103,7 +109,7 @@
     }
 
     @if (error(); as message) {
-      <p-message severity="warn" role="alert">{{ message }}</p-message>
+      <p-message severity="warn" role="alert" data-testid="dialog-error">{{ message }}</p-message>
     }
   </form>
 

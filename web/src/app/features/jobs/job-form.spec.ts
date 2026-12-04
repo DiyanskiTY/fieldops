@@ -2,14 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { NonNullableFormBuilder } from '@angular/forms';
 
 import { jobSummary } from '../../testing/fixtures';
-import {
-  applyServerErrors,
-  createJobForm,
-  JobForm,
-  jobFormValue,
-  toJobCreate,
-  toJobUpdate,
-} from './job-form';
+import { createJobForm, JobForm, jobFormValue, toJobCreate, toJobUpdate } from './job-form';
 
 const NOW = new Date(2026, 2, 10, 8, 20); // 10 March 2026, 08:20 local time
 
@@ -110,19 +103,5 @@ describe('toJobUpdate', () => {
 
   it('is null when nothing changed', () => {
     expect(toJobUpdate(jobFormValue(original), original)).toBeNull();
-  });
-});
-
-describe('applyServerErrors', () => {
-  it('marks the fields the API named and returns the rest', () => {
-    const form = newForm();
-    const rest = applyServerErrors(form, [
-      { field: 'windowEnd', message: 'must be after windowStart' },
-      { field: 'customerId', message: 'does not exist' },
-      { field: 'expectedUpdatedAt', message: 'must be a date-time' },
-    ]);
-    expect(form.controls.windowEnd.getError('server')).toBe('must be after windowStart');
-    expect(form.controls.customerId.getError('server')).toBe('does not exist');
-    expect(rest).toEqual(['expectedUpdatedAt: must be a date-time']);
   });
 });

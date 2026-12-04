@@ -7,7 +7,8 @@ import { provideRouter } from '@angular/router';
 import { MessageService } from 'primeng/api';
 
 import type { JobSummary } from '../../core/api/models';
-import { DispatchStore, NOW } from '../../core/dispatch/dispatch-store';
+import { NOW } from '../../core/clock';
+import { DispatchStore } from '../../core/dispatch/dispatch-store';
 import { LIVE_CONNECTION } from '../../core/live/live-connection';
 import { FakeLiveConnection } from '../../testing/fake-live-connection';
 import { jobDetail, jobSummary, technician } from '../../testing/fixtures';

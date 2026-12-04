@@ -109,7 +109,7 @@ cd api
 npm test                  # unit tests: workflow, push rules, images, PDF, file links, config, tokens, OpenAPI
 npm run test:integration  # the HTTP API and Socket.IO against MariaDB (a separate fieldops_test database) and Mailpit
 cd ../web
-npm test                  # the dashboard: its store, board, job detail, guards, job form and map markers
+npm test                  # the dashboard: its store, board, job detail, forms, customer dialog, sign-in, map
 ```
 
 The modules were built test-first: each module's interface came first, then its tests (seen failing), then the implementation. The integration tests use only the HTTP API and Socket.IO, and every response they get must match `api/openapi.json`. The concurrency tests hold the job's row lock while two requests start, so they really overlap. Email and push go to recording fakes, except one test that sends a real email through Mailpit. No test can reach a host other than this machine, the test database and Mailpit.

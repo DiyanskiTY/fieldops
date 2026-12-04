@@ -24,6 +24,7 @@ import { filter, finalize, type Observable, type Subscription } from 'rxjs';
 
 import { ApiError, changeErrorMessage, toApiError } from '../../core/api/api-error';
 import { JobsApi, TechniciansApi, type JobChange } from '../../core/api/fieldops-api';
+import { NOTE_LIMIT } from '../../core/api/limits';
 import type { JobDetail, Technician } from '../../core/api/models';
 import { LIVE_CONNECTION } from '../../core/live/live-connection';
 import { formatDateTime, formatWindowWithDay } from '../../shared/format';
@@ -34,9 +35,6 @@ import {
   STATUS_LABELS,
   STATUS_SEVERITY,
 } from '../../shared/job-labels';
-
-/** The longest note the API keeps with a change (JOB_LIMITS.note in the API). */
-export const NOTE_LIMIT = 500;
 
 /**
  * One job: its details, the actions the API allows the dispatcher now, its history, and once

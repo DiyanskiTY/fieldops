@@ -58,7 +58,7 @@ These follow the vocabulary of the `codebase-design` approach.
 
 **Seam / port**: a place where an implementation can be swapped. FieldOps has one only where two implementations really exist: `Geocoder` (Nominatim, or a fake in tests), `Mailer` (SMTP, off, or a recording fake), `PushSender` (FCM, off, or a recording fake) and `LiveUpdates` (the Socket.IO hub, or nothing). In the dashboard: `LiveConnection` (Socket.IO, or a fake in the specs).
 
-**DispatchStore**: the dashboard's module that holds the day: its jobs, and the technicians with their shifts and positions. It merges loads, answers and live events so that nothing older replaces anything newer (ADR 8).
+**DispatchStore**: the dashboard's module that holds the day: its jobs, and the technicians with their shifts and positions. It merges loads, answers and live events so that nothing older replaces anything newer; what arrives while a load is on its way is applied again on top of the load (ADR 8).
 
 **Job change listener**: told about every job change once it is committed (push notifications, live updates). A listener that fails is logged and never undoes the change.
 

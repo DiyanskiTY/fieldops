@@ -7,7 +7,8 @@ import { jobDetail, jobSummary, technician } from '../../testing/fixtures';
 import type { ApiError } from '../api/api-error';
 import type { JobSummary, Technician } from '../api/models';
 import { LIVE_CONNECTION } from '../live/live-connection';
-import { DispatchStore, NOW } from './dispatch-store';
+import { NOW } from '../clock';
+import { DispatchStore } from './dispatch-store';
 
 const NOW_LOCAL = new Date(2026, 2, 10, 9, 30); // 10 March 2026, 09:30 local time
 const DAY_FROM = new Date(2026, 2, 10).toISOString();
@@ -89,6 +90,82 @@ describe('DispatchStore', () => {
     live.connect();
     await answerLoad([jobSummary({ id: 1 }), jobSummary({ id: 9 })]);
     expect(store.jobs().map((job) => job.id)).toEqual([1, 9]);
+  });
+
+  describe('what arrives while a load is on its way', () => {
+    const position = { lat: 42.43, lng: 25.64, accuracy: 5, at: '2026-03-10T07:06:00.000Z' };
+
+    it('is kept over an older answer, from the first load on', async () => {
+      // The first load is on its way: its answer was read before these arrived.
+      live.send({
+        type: 'job.changed',
+        job: jobSummary({ id: 1, status: 'assigned', updatedAt: '2026-03-10T07:05:00.000Z' }),
+      });
+      live.send({ type: 'job.changed', job: jobSummary({ id: 7 }) });
+      live.send({ type: 'technician.shift', technicianId: 2, onShift: true });
+      live.send({ type: 'technician.position', technicianId: 2, position });
+      await answerLoad([
+        jobSummary({ id: 1, status: 'new', updatedAt: '2026-03-10T07:00:00.000Z' }),
+      ]);
+
+      expect(store.jobs().map(({ id, status }) => ({ id, status }))).toEqual([
+        { id: 1, status: 'assigned' },
+        { id: 7, status: 'new' },
+      ]);
+      expect(store.technicians()[0]).toMatchObject({ onShift: true, position });
+    });
+
+    it('is kept when it moved a job out of the day after the answer was read', async () => {
+      await answerLoad([jobSummary({ id: 1 })]);
+      live.connect();
+      live.send({
+        type: 'job.changed',
+        job: jobSummary({
+          id: 1,
+          windowStart: '2026-03-12T07:00:00.000Z',
+          windowEnd: '2026-03-12T09:00:00.000Z',
+          updatedAt: '2026-03-10T07:05:00.000Z',
+        }),
+      });
+      await answerLoad([jobSummary({ id: 1 })]);
+      expect(store.jobs()).toEqual([]);
+    });
+
+    it('is kept for the new day while another day loads', async () => {
+      await answerLoad([]);
+      store.showDay(new Date(2026, 2, 11));
+      const tomorrow = {
+        windowStart: '2026-03-11T07:00:00.000Z',
+        windowEnd: '2026-03-11T09:00:00.000Z',
+      };
+      live.send({
+        type: 'job.changed',
+        job: jobSummary({
+          id: 3,
+          ...tomorrow,
+          status: 'cancelled',
+          updatedAt: '2026-03-10T07:05:00.000Z',
+        }),
+      });
+      await answerLoad([jobSummary({ id: 3, ...tomorrow })], [technician()], {
+        from: new Date(2026, 2, 11).toISOString(),
+        to: new Date(2026, 2, 12).toISOString(),
+      });
+      expect(store.jobs()[0]?.status).toBe('cancelled');
+    });
+
+    it('is not kept from an older load the dispatcher moved on from', async () => {
+      await answerLoad([]);
+      void store.reload();
+      store.showDay(new Date(2026, 2, 11)); // a newer load: the first one's answer is dropped
+      const [first, second] = http.match((req) => req.url === '/api/jobs');
+      first?.flush({ data: [jobSummary({ id: 1 })] });
+      second?.flush({ data: [] });
+      for (const request of http.match('/api/technicians')) request.flush({ data: [] });
+      await settle();
+      expect(store.jobs()).toEqual([]);
+      expect(store.loading()).toBe(false);
+    });
   });
 
   it('shows another day', async () => {

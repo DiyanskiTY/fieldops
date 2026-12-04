@@ -1,5 +1,5 @@
 import type { JobStatus, JobSummary } from '../../core/api/models';
-import { PRIORITY_RANK } from '../../shared/job-labels';
+import { BOARD_STATUSES, PRIORITY_RANK } from '../../shared/job-labels';
 
 /*
  * The job board: one column per status, in the order a job moves through them. Pure, so the
@@ -10,15 +10,6 @@ export interface BoardColumn {
   status: JobStatus;
   jobs: JobSummary[];
 }
-
-/** The columns always shown; cancelled jobs get a column only on request. */
-export const BOARD_STATUSES: readonly JobStatus[] = [
-  'new',
-  'assigned',
-  'en_route',
-  'in_progress',
-  'done',
-];
 
 /** Statuses of a job a technician is still working on (their workload). */
 export const OPEN_STATUSES: readonly JobStatus[] = ['assigned', 'en_route', 'in_progress'];

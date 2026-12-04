@@ -17,15 +17,16 @@ import {
   latLngBounds,
   marker,
   type CircleMarker,
+  type CircleMarkerOptions,
   type Map as LeafletMap,
   type Marker,
 } from 'leaflet';
 
-import { DispatchStore, NOW } from '../../core/dispatch/dispatch-store';
-import { createMap } from '../../shared/leaflet-map';
+import { NOW } from '../../core/clock';
+import { DispatchStore } from '../../core/dispatch/dispatch-store';
 import { formatDay } from '../../shared/format';
-import { STATUS_COLORS, STATUS_LABELS } from '../../shared/job-labels';
-import { BOARD_STATUSES } from '../board/board-columns';
+import { BOARD_STATUSES, STATUS_COLORS, STATUS_LABELS } from '../../shared/job-labels';
+import { createMap, syncLayers } from '../../shared/leaflet-map';
 import { jobPin, technicianMarker, type JobPin, type TechnicianMarker } from './map-markers';
 
 /** How often "x min ago" and the faded markers are brought up to date. */
@@ -104,34 +105,17 @@ export class MapPage {
   }
 
   private drawJobs(map: LeafletMap, pins: JobPin[]): void {
-    const seen = new Set<number>();
-    for (const pin of pins) {
-      seen.add(pin.id);
-      const style = {
-        radius: 9,
-        color: '#ffffff',
-        weight: 2,
-        fillColor: pin.color,
-        fillOpacity: 1,
-      };
-      const tooltip = textOnly(`${pin.label} · ${STATUS_LABELS[pin.status]}`);
-      const layer = this.jobLayers.get(pin.id);
-      if (layer) {
-        layer.setLatLng([pin.lat, pin.lng]).setStyle(style).setTooltipContent(tooltip);
-      } else {
-        const created = circleMarker([pin.lat, pin.lng], style)
-          .bindTooltip(tooltip)
-          .on('click', () => void this.router.navigate(['/jobs', pin.id]))
-          .addTo(map);
-        this.jobLayers.set(pin.id, created);
-      }
-    }
-    for (const [id, layer] of this.jobLayers) {
-      if (!seen.has(id)) {
-        layer.remove();
-        this.jobLayers.delete(id);
-      }
-    }
+    syncLayers(map, this.jobLayers, pins, {
+      create: (pin) =>
+        circleMarker([pin.lat, pin.lng], pinStyle(pin))
+          .bindTooltip(pinTooltip(pin))
+          .on('click', () => void this.router.navigate(['/jobs', pin.id])),
+      update: (layer, pin) =>
+        layer
+          .setLatLng([pin.lat, pin.lng])
+          .setStyle(pinStyle(pin))
+          .setTooltipContent(pinTooltip(pin)),
+    });
     if (!this.fitted && pins.length > 0) {
       this.fitted = true;
       map.fitBounds(latLngBounds(pins.map((pin) => [pin.lat, pin.lng])), {
@@ -142,32 +126,31 @@ export class MapPage {
   }
 
   private drawTechnicians(map: LeafletMap, markers: TechnicianMarker[]): void {
-    const seen = new Set<number>();
-    for (const found of markers) {
-      seen.add(found.id);
-      const icon = technicianIcon(found);
-      const tooltip = textOnly(`${found.name} · ${this.minutesAgoLabel(found)}`);
-      const layer = this.technicianLayers.get(found.id);
-      if (layer) {
-        layer.setLatLng([found.lat, found.lng]).setIcon(icon).setTooltipContent(tooltip);
-      } else {
-        const created = marker([found.lat, found.lng], {
-          icon,
+    const tooltip = (found: TechnicianMarker) =>
+      textOnly(`${found.name} · ${this.minutesAgoLabel(found)}`);
+    syncLayers(map, this.technicianLayers, markers, {
+      create: (found) =>
+        marker([found.lat, found.lng], {
+          icon: technicianIcon(found),
           zIndexOffset: 1000,
           keyboard: false,
-        })
-          .bindTooltip(tooltip)
-          .addTo(map);
-        this.technicianLayers.set(found.id, created);
-      }
-    }
-    for (const [id, layer] of this.technicianLayers) {
-      if (!seen.has(id)) {
-        layer.remove();
-        this.technicianLayers.delete(id);
-      }
-    }
+        }).bindTooltip(tooltip(found)),
+      update: (layer, found) =>
+        layer
+          .setLatLng([found.lat, found.lng])
+          .setIcon(technicianIcon(found))
+          .setTooltipContent(tooltip(found)),
+    });
   }
+}
+
+/** A job's pin: a dot in the colour of its status. */
+function pinStyle(pin: JobPin): CircleMarkerOptions {
+  return { radius: 9, color: '#ffffff', weight: 2, fillColor: pin.color, fillOpacity: 1 };
+}
+
+function pinTooltip(pin: JobPin): HTMLElement {
+  return textOnly(`${pin.label} · ${STATUS_LABELS[pin.status]}`);
 }
 
 /** A round badge with the initials; built as an element, so a name is never parsed as HTML. */

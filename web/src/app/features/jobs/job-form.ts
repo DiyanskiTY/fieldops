@@ -6,20 +6,13 @@ import {
   type ValidatorFn,
 } from '@angular/forms';
 
-import type {
-  ErrorDetail,
-  JobCreate,
-  JobPriority,
-  JobSummary,
-  JobUpdate,
-} from '../../core/api/models';
+import { JOB_LIMITS } from '../../core/api/limits';
+import type { JobCreate, JobPriority, JobSummary, JobUpdate } from '../../core/api/models';
 
 /*
- * The job form: its controls, its rules, and the conversion to and from the API's shapes. The
- * limits match the API's (api/src/modules/jobs/jobs.router.ts); the API checks them again.
+ * The job form: its controls, its rules, and the conversion to and from the API's shapes. Its
+ * limits are the API's (core/api/limits.ts), which the API checks again.
  */
-
-export const JOB_LIMITS = { title: 160, description: 4000 } as const;
 
 export interface JobFormValue {
   customerId: number | null;
@@ -124,21 +117,3 @@ export function toJobUpdate(value: JobFormValue, original: JobSummary): JobUpdat
 }
 
 const sameInstant = (a: string, b: string) => new Date(a).getTime() === new Date(b).getTime();
-
-/**
- * Puts the API's field problems on the form's controls ({ server: message }). Returns the
- * messages of fields the form does not have, to show above it.
- */
-export function applyServerErrors(form: JobForm, details: ErrorDetail[]): string[] {
-  const rest: string[] = [];
-  for (const { field, message } of details) {
-    const control = form.get(field);
-    if (control) {
-      control.setErrors({ ...control.errors, server: message });
-      control.markAsTouched();
-    } else {
-      rest.push(`${field}: ${message}`);
-    }
-  }
-  return rest;
-}
