@@ -122,6 +122,31 @@ describe('JobDetailPage', () => {
 
   const byTestId = (page: HTMLElement, id: string) => page.querySelector(`[data-testid="${id}"]`);
 
+  it("shows where the work is, and the customer's address when that is elsewhere", async () => {
+    const atCustomer = await open(jobDetail({ id: 7 }));
+    expect(byTestId(atCustomer, 'site-address')?.textContent?.trim()).toBe(
+      'bul. Ruski 7, Stara Zagora',
+    );
+    fixture.destroy();
+
+    const elsewhere = await open(
+      jobDetail({
+        id: 8,
+        site: {
+          address: 'ul. Han Asparuh 12, Stara Zagora',
+          lat: 42.4311,
+          lng: 25.6187,
+          locatedBy: 'address',
+          atCustomerAddress: false,
+        },
+      }),
+    );
+    const text = byTestId(elsewhere, 'site-address')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(text).toBe(
+      'ul. Han Asparuh 12, Stara Zagora For this job only. The customer is at bul. Ruski 7, Stara Zagora.',
+    );
+  });
+
   it('shows the history, oldest first, with who made each change', async () => {
     const page = await open(DONE_JOB);
     const items = [...page.querySelectorAll('[data-testid="history"] li')].map((li) =>

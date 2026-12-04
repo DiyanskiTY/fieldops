@@ -37,8 +37,8 @@ export interface TechnicianMarker {
 export function jobPin(job: JobSummary): JobPin {
   return {
     id: job.id,
-    lat: job.customer.lat,
-    lng: job.customer.lng,
+    lat: job.site.lat,
+    lng: job.site.lng,
     status: job.status,
     color: STATUS_COLORS[job.status],
     label: `${job.title} · ${job.customer.name}`,

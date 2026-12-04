@@ -10,28 +10,22 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
-import { SelectButtonModule } from 'primeng/selectbutton';
 import { finalize } from 'rxjs';
 
 import { toApiError, type ApiError } from '../../core/api/api-error';
 import { CustomersApi } from '../../core/api/fieldops-api';
 import { CUSTOMER_LIMITS } from '../../core/api/limits';
-import type { Customer, CustomerCreate, CustomerLocatedBy } from '../../core/api/models';
-import { PointMap, type Point } from '../../shared/point-map';
+import type { Customer, CustomerCreate, LocatedBy } from '../../core/api/models';
+import { Locating } from '../../shared/locating';
+import type { Point } from '../../shared/point-map';
 import { applyServerErrors } from '../../shared/server-errors';
 
 type Field = 'name' | 'phone' | 'email' | 'address';
-
-const LOCATING_OPTIONS: { value: CustomerLocatedBy; label: string }[] = [
-  { value: 'address', label: 'Look the address up' },
-  { value: 'map', label: 'Set the point on the map' },
-];
 
 /**
  * Adds or changes a customer, who is put on the map one of two ways: the API looks the address
@@ -47,8 +41,7 @@ const LOCATING_OPTIONS: { value: CustomerLocatedBy; label: string }[] = [
     DialogModule,
     InputTextModule,
     MessageModule,
-    SelectButtonModule,
-    PointMap,
+    Locating,
   ],
   templateUrl: './customer-dialog.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -62,17 +55,13 @@ export class CustomerDialog {
   readonly saved = output<Customer>();
 
   protected readonly limits = CUSTOMER_LIMITS;
-  protected readonly locatingOptions = LOCATING_OPTIONS;
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: ['', [Validators.required, Validators.maxLength(CUSTOMER_LIMITS.name)]],
     phone: ['', Validators.maxLength(CUSTOMER_LIMITS.phone)],
     email: ['', [Validators.email, Validators.maxLength(CUSTOMER_LIMITS.email)]],
     address: ['', [Validators.required, Validators.maxLength(CUSTOMER_LIMITS.address)]],
-    locatedBy: ['address' as CustomerLocatedBy],
   });
-  protected readonly locatedBy = toSignal(this.form.controls.locatedBy.valueChanges, {
-    initialValue: this.form.controls.locatedBy.value,
-  });
+  protected readonly locatedBy = signal<LocatedBy>('address');
   /** The point set on the map; only ever set while locating by the map. */
   protected readonly point = signal<Point | null>(null);
   /** Where the customer is now: the map opens there before a point is set. */
@@ -99,22 +88,13 @@ export class CustomerDialog {
     );
   }
 
-  /**
-   * The dispatcher switched between looking the address up and setting the point. Either way
-   * the point goes: the address replaces it, and a new one starts from a click.
-   */
-  protected switchedLocating(): void {
-    this.point.set(null);
-    this.error.set(null);
-  }
-
   protected save(): void {
     this.submitted.set(true);
     this.error.set(null);
     if (this.form.invalid || this.saving()) return;
     const value = this.form.getRawValue();
-    const point = value.locatedBy === 'map' ? this.point() : null;
-    if (value.locatedBy === 'map' && point === null) {
+    const point = this.locatedBy() === 'map' ? this.point() : null;
+    if (this.locatedBy() === 'map' && point === null) {
       this.error.set('Click on the map where the customer is.');
       return;
     }
@@ -145,8 +125,8 @@ export class CustomerDialog {
       phone: customer?.phone ?? '',
       email: customer?.email ?? '',
       address: customer?.address ?? '',
-      locatedBy,
     });
+    this.locatedBy.set(locatedBy);
     this.point.set(
       customer && locatedBy === 'map' ? { lat: customer.lat, lng: customer.lng } : null,
     );
@@ -159,7 +139,7 @@ export class CustomerDialog {
     // finds with it is the lookup's: the address is not on the map.
     const addressNotFound = error.details.some((detail) => detail.field === 'address');
     if (addressNotFound || error.code === 'UPSTREAM_UNAVAILABLE') {
-      this.form.controls.locatedBy.setValue('map');
+      this.locatedBy.set('map');
       this.error.set(
         addressNotFound
           ? 'The address was not found on the map. Check it, or click where the customer is.'

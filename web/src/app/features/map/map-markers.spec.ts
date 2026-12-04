@@ -3,7 +3,7 @@ import { jobSummary, technician } from '../../testing/fixtures';
 import { initials, jobPin, technicianMarker } from './map-markers';
 
 describe('jobPin', () => {
-  it('sits at the customer and takes the colour of the status', () => {
+  it('sits where the work is and takes the colour of the status', () => {
     expect(jobPin(jobSummary({ id: 5, status: 'en_route' }))).toEqual({
       id: 5,
       lat: 42.4246,
@@ -12,6 +12,19 @@ describe('jobPin', () => {
       color: STATUS_COLORS.en_route,
       label: 'Boiler annual service · Hotel Vereya',
     });
+  });
+
+  it("sits at the job's own address when it has one, not at the customer", () => {
+    const elsewhere = jobSummary({
+      site: {
+        address: 'Field by the lake',
+        lat: 42.5,
+        lng: 25.5,
+        locatedBy: 'map',
+        atCustomerAddress: false,
+      },
+    });
+    expect(jobPin(elsewhere)).toMatchObject({ lat: 42.5, lng: 25.5 });
   });
 
   it('gives every status its own colour', () => {

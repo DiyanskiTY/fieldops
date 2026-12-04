@@ -40,7 +40,8 @@
     novalidate
     class="grid grid-cols-1 gap-5 rounded-border border border-surface bg-surface-0 p-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-x-8"
   >
-    <!-- On wide screens the chosen customer is beside the fields (column 2), else under its field. -->
+    <!-- On wide screens the chosen customer is beside the fields (column 2), else under its field.
+         The job is at the customer's address unless the dispatcher changes it. -->
     <div class="flex flex-col gap-1.5">
       <label for="job-customer" class="text-sm font-medium text-color">Customer</label>
       <p-select
@@ -56,6 +57,7 @@
         appendTo="body"
         styleClass="w-full"
         [attr.aria-invalid]="showError('customerId')"
+        (onChange)="customerChosen()"
       >
         <ng-template #item let-option>
           <span class="flex min-w-0 flex-col">
@@ -79,7 +81,7 @@
     </div>
 
     <div
-      class="lg:col-start-2 lg:row-span-5 lg:row-start-1 lg:self-start"
+      class="lg:col-start-2 lg:row-span-7 lg:row-start-1 lg:self-start"
       [class.max-lg:hidden]="!selectedCustomer()"
     >
       @if (selectedCustomer(); as customer) {
@@ -93,6 +95,52 @@
         </p>
       }
     </div>
+
+    <div class="flex flex-col gap-1.5">
+      <label for="job-site" class="text-sm font-medium text-color">Address of the job</label>
+      <input
+        pInputText
+        id="job-site"
+        formControlName="siteAddress"
+        [maxlength]="limits.siteAddress"
+        placeholder="Filled in with the customer's address"
+        [attr.aria-invalid]="showError('siteAddress')"
+      />
+      @if (showError('siteAddress')) {
+        <small class="text-red-700">
+          @if (form.controls.siteAddress.getError('server'); as message) {
+            {{ message }}
+          } @else if (form.controls.siteAddress.hasError('maxlength')) {
+            Use at most {{ limits.siteAddress }} characters.
+          } @else {
+            Enter where the work is.
+          }
+        </small>
+      } @else if (elsewhere()) {
+        <small class="text-muted-color" data-testid="site-elsewhere">
+          Not the customer's address: for this job only.
+          <button type="button" class="text-primary hover:underline" (click)="useCustomerAddress()">
+            Use the customer's address
+          </button>
+        </small>
+      } @else if (customerAddress()) {
+        <small class="text-muted-color" data-testid="site-at-customer">
+          The customer's address. Change it if the work is somewhere else.
+        </small>
+      }
+    </div>
+
+    @if (elsewhere()) {
+      <app-locating
+        [(locatedBy)]="siteLocatedBy"
+        [(point)]="sitePoint"
+        [near]="siteNear()"
+        [setOnMapBefore]="siteSetOnMapBefore()"
+        heading="Where the job is on the map"
+        mapLabel="Map: click where the work is"
+        (switched)="formErrors.set([])"
+      />
+    }
 
     <div class="flex flex-col gap-1.5">
       <label for="job-title" class="text-sm font-medium text-color">Title</label>

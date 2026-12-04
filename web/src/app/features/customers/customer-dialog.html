@@ -80,47 +80,15 @@
         }
       </div>
 
-      <div class="flex flex-col gap-1.5">
-        <span id="customer-locating-label" class="text-sm font-medium text-color">
-          Where the customer is on the map
-        </span>
-        <p-selectbutton
-          formControlName="locatedBy"
-          [options]="locatingOptions"
-          optionLabel="label"
-          optionValue="value"
-          [allowEmpty]="false"
-          ariaLabelledBy="customer-locating-label"
-          (onChange)="switchedLocating()"
-          data-testid="locating"
-        />
-        @if (locatedBy() === 'address') {
-          <small class="text-muted-color" data-testid="address-lookup">
-            @if (customer()?.locatedBy === 'map') {
-              The point set on the map is removed: the address is looked up when you save.
-            } @else {
-              The address is looked up on the map when you save.
-            }
-          </small>
-        } @else {
-          <div class="flex flex-col gap-1.5" data-testid="point-picker">
-            <app-point-map
-              class="block h-64"
-              [(point)]="point"
-              [near]="near()"
-              [pickable]="true"
-              label="Map: click where the customer is"
-            />
-            <small class="text-muted-color" data-testid="picked-point">
-              @if (point(); as picked) {
-                {{ picked.lat }}, {{ picked.lng }}. Click elsewhere to move it.
-              } @else {
-                Click on the map where the customer is.
-              }
-            </small>
-          </div>
-        }
-      </div>
+      <app-locating
+        [(locatedBy)]="locatedBy"
+        [(point)]="point"
+        [near]="near()"
+        [setOnMapBefore]="customer()?.locatedBy === 'map'"
+        heading="Where the customer is on the map"
+        mapLabel="Map: click where the customer is"
+        (switched)="error.set(null)"
+      />
 
       @if (error(); as message) {
         <p-message severity="warn" role="alert" data-testid="dialog-error">{{ message }}</p-message>

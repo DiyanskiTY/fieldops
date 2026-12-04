@@ -95,7 +95,7 @@ The demo data is a made-up company in Stara Zagora: 12 customers and 14 jobs spr
 
 ### Address lookup
 
-A customer's address is looked up on OpenStreetMap (Nominatim, at most one request per second) unless the dashboard sends the point itself. The customer records which it was (`locatedBy`), so a point set on the map is kept until the dispatcher switches back to looking the address up. Two things make lookups work for Bulgarian addresses:
+A customer's address is looked up on OpenStreetMap (Nominatim, at most one request per second) unless the dashboard sends the point itself. The customer records which it was (`locatedBy`), so a point set on the map is kept until the dispatcher switches back to looking the address up. A job can have an address of its own (`siteAddress`), placed the same way; without one it is at the customer's address. Two things make lookups work for Bulgarian addresses:
 
 - Street-type words (`ul.`, `ул.`, `улица`, `bul.`, `бул.`) are dropped before the search: Nominatim finds the house for "General Gurko 54" but nothing for "ul. General Gurko 54".
 - `GEOCODER_VIEWBOX` limits the search to the company's area. Without it "..., Stara Zagora" can match a street of the same name in another town of Stara Zagora province.

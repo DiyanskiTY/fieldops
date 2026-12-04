@@ -493,9 +493,21 @@ export interface components {
                 id: number;
                 name: string;
                 phone: string | null;
+                /** @description The customer's own address; the work is at site.address. */
+                address: string;
+            };
+            /** @description Where the work is: the customer's address, or one the job has of its own. */
+            site: {
                 address: string;
                 lat: number;
                 lng: number;
+                /**
+                 * @description address: lat and lng are where the address was found; map: a point set on the map.
+                 * @enum {string}
+                 */
+                locatedBy: "address" | "map";
+                /** @description True when the job is at the customer's address, and follows it when it changes. */
+                atCustomerAddress: boolean;
             };
             technician: {
                 id: number;
@@ -549,9 +561,21 @@ export interface components {
                 id: number;
                 name: string;
                 phone: string | null;
+                /** @description The customer's own address; the work is at site.address. */
+                address: string;
+            };
+            /** @description Where the work is: the customer's address, or one the job has of its own. */
+            site: {
                 address: string;
                 lat: number;
                 lng: number;
+                /**
+                 * @description address: lat and lng are where the address was found; map: a point set on the map.
+                 * @enum {string}
+                 */
+                locatedBy: "address" | "map";
+                /** @description True when the job is at the customer's address, and follows it when it changes. */
+                atCustomerAddress: boolean;
             };
             technician: {
                 id: number;
@@ -571,6 +595,7 @@ export interface components {
             /** @description Null until the job is done. */
             report: components["schemas"]["JobReport"] | null;
         };
+        /** @description Send siteLat and siteLng with siteAddress for a point set on the map, or neither: then siteAddress is looked up. */
         JobCreate: {
             customerId: number;
             title: string;
@@ -584,8 +609,12 @@ export interface components {
              * @enum {string}
              */
             priority?: "low" | "normal" | "high" | "urgent";
+            /** @description Where the work is, when it is not at the customer's address. Null (or left out of a new job): at the customer's address, which the job then follows. Looked up on the map unless siteLat and siteLng are sent. */
+            siteAddress?: string | null;
+            siteLat?: number;
+            siteLng?: number;
         };
-        /** @description At least one field to change, besides expectedUpdatedAt. */
+        /** @description At least one field to change, besides expectedUpdatedAt. siteAddress null moves the job back to the customer's address; a changed siteAddress is looked up again, and so is one sent without siteLat and siteLng for a job whose point was set on the map. Send siteLat and siteLng with siteAddress for a point set on the map, or neither: then siteAddress is looked up. */
         JobUpdate: {
             customerId?: number;
             title?: string;
@@ -599,6 +628,10 @@ export interface components {
              * @enum {string}
              */
             priority?: "low" | "normal" | "high" | "urgent";
+            /** @description Where the work is, when it is not at the customer's address. Null (or left out of a new job): at the customer's address, which the job then follows. Looked up on the map unless siteLat and siteLng are sent. */
+            siteAddress?: string | null;
+            siteLat?: number;
+            siteLng?: number;
             /**
              * Format: date-time
              * @description The job's updatedAt as the client last saw it; a newer one on the server gives 409 STALE_JOB.

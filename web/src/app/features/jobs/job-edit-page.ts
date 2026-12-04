@@ -25,12 +25,21 @@ import { finalize, type Observable } from 'rxjs';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { CustomersApi, JobsApi } from '../../core/api/fieldops-api';
 import { JOB_LIMITS } from '../../core/api/limits';
-import type { Customer, JobDetail, JobPriority } from '../../core/api/models';
+import type { Customer, JobDetail, JobPriority, LocatedBy } from '../../core/api/models';
 import { NOW } from '../../core/clock';
 import { PRIORITY_LABELS } from '../../shared/job-labels';
+import { Locating } from '../../shared/locating';
+import type { Point } from '../../shared/point-map';
 import { applyServerErrors } from '../../shared/server-errors';
 import { CustomerSummary } from './customer-summary';
-import { createJobForm, jobFormValue, toJobCreate, toJobUpdate } from './job-form';
+import {
+  atCustomerAddress,
+  createJobForm,
+  jobFormValue,
+  toJobCreate,
+  toJobUpdate,
+  type SiteChoice,
+} from './job-form';
 
 const PRIORITIES: JobPriority[] = ['low', 'normal', 'high', 'urgent'];
 
@@ -48,6 +57,7 @@ const PRIORITIES: JobPriority[] = ['low', 'normal', 'high', 'urgent'];
     SelectButtonModule,
     TextareaModule,
     CustomerSummary,
+    Locating,
   ],
   templateUrl: './job-edit-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -91,6 +101,39 @@ export class JobEditPage {
     return this.customers().find((customer) => customer.id === id) ?? null;
   });
   protected readonly original = signal<JobDetail | null>(null);
+
+  /** The chosen customer's address: the job is at it while its own address is the same. */
+  protected readonly customerAddress = computed(() => {
+    const customer = this.selectedCustomer();
+    if (customer) return customer.address;
+    const job = this.original();
+    return job?.customer.id === this.customerId() ? (job?.customer.address ?? null) : null;
+  });
+  private readonly siteAddress = toSignal(this.form.controls.siteAddress.valueChanges, {
+    initialValue: this.form.controls.siteAddress.value,
+  });
+  /** The job is somewhere else than at the customer's address: it needs a place on the map. */
+  protected readonly elsewhere = computed(() => {
+    const customerAddress = this.customerAddress();
+    return customerAddress !== null && !atCustomerAddress(this.siteAddress(), customerAddress);
+  });
+  /** How the job's own address is put on the map (unused at the customer's address). */
+  protected readonly siteLocatedBy = signal<LocatedBy>('address');
+  protected readonly sitePoint = signal<Point | null>(null);
+  /** Where the map opens before a point is set: where the job was, else at the customer. */
+  protected readonly siteNear = computed<Point | null>(() => {
+    const site = this.original()?.site;
+    if (site && !site.atCustomerAddress) return { lat: site.lat, lng: site.lng };
+    const customer = this.selectedCustomer();
+    return customer ? { lat: customer.lat, lng: customer.lng } : null;
+  });
+  /** Whether the job's saved point was set on the map, for the hint of switching away from it. */
+  protected readonly siteSetOnMapBefore = computed(() => {
+    const site = this.original()?.site;
+    return site !== undefined && !site.atCustomerAddress && site.locatedBy === 'map';
+  });
+  /** The customer's address the job's address was filled in from, while it still follows it. */
+  private filledFrom: string | null = null;
   protected readonly editing = computed(() => this.id() !== undefined);
   protected readonly editable = computed(() => {
     const job = this.original();
@@ -126,6 +169,24 @@ export class JobEditPage {
     );
   }
 
+  /**
+   * The dispatcher chose a customer: the job goes to their address, unless it was given an
+   * address of its own.
+   */
+  protected customerChosen(): void {
+    const site = this.form.controls.siteAddress;
+    if (site.value.trim() === '' || site.value === this.filledFrom) this.useCustomerAddress();
+  }
+
+  protected useCustomerAddress(): void {
+    const address = this.customerAddress();
+    if (address === null) return;
+    this.form.controls.siteAddress.setValue(address);
+    this.filledFrom = address;
+    this.siteLocatedBy.set('address');
+    this.sitePoint.set(null);
+  }
+
   protected reload(): void {
     const id = this.id();
     if (id !== undefined) this.loadJob(id);
@@ -138,18 +199,31 @@ export class JobEditPage {
       this.form.markAllAsTouched();
       return;
     }
+    const site = this.siteChoice();
+    if (this.elsewhere() && site.locatedBy === 'map' && site.point === null) {
+      this.formErrors.set(['Click on the map where the work is.']);
+      return;
+    }
     const value = this.form.getRawValue();
     const original = this.original();
     if (original === null) {
-      this.send(this.jobsApi.create(toJobCreate(value)), 'The job was created');
+      this.send(this.jobsApi.create(toJobCreate(value, site)), 'The job was created');
       return;
     }
-    const changes = toJobUpdate(value, original);
+    const changes = toJobUpdate(value, site, original);
     if (changes === null) {
       void this.router.navigate(['/jobs', original.id]);
       return;
     }
     this.send(this.jobsApi.update(original.id, changes), 'The job was saved');
+  }
+
+  private siteChoice(): SiteChoice {
+    return {
+      customerAddress: this.customerAddress() ?? '',
+      locatedBy: this.siteLocatedBy(),
+      point: this.sitePoint(),
+    };
   }
 
   private loadJob(id: number): void {
@@ -158,6 +232,13 @@ export class JobEditPage {
       next: (job) => {
         this.original.set(job);
         this.form.reset(jobFormValue(job));
+        this.filledFrom = job.customer.address;
+        const { site } = job;
+        const own = !site.atCustomerAddress;
+        this.siteLocatedBy.set(own ? site.locatedBy : 'address');
+        this.sitePoint.set(
+          own && site.locatedBy === 'map' ? { lat: site.lat, lng: site.lng } : null,
+        );
         if (job.allowedActions.includes('edit')) this.form.enable();
         else this.form.disable();
       },
@@ -179,6 +260,18 @@ export class JobEditPage {
   private showSaveError(error: ApiError): void {
     if (error.code === 'STALE_JOB') {
       this.stale.set(true);
+      return;
+    }
+    // The form checks the address is there and short enough, so a problem the API finds
+    // with the job's own address is the lookup's: it is not on the map.
+    const siteNotFound = error.details.some((detail) => detail.field === 'siteAddress');
+    if (siteNotFound || error.code === 'UPSTREAM_UNAVAILABLE') {
+      this.siteLocatedBy.set('map');
+      this.formErrors.set([
+        siteNotFound
+          ? "The job's address was not found on the map. Check it, or click where the work is."
+          : 'The address lookup is not available right now. Click on the map where the work is.',
+      ]);
       return;
     }
     const rest = applyServerErrors(this.form, error.details);

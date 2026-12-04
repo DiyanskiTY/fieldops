@@ -18,8 +18,13 @@ export function jobSummary(overrides: Partial<JobSummary> = {}): JobSummary {
       name: 'Hotel Vereya',
       phone: '+359 42 600 100',
       address: 'bul. Ruski 7, Stara Zagora',
+    },
+    site: {
+      address: 'bul. Ruski 7, Stara Zagora',
       lat: 42.4246,
       lng: 25.6306,
+      locatedBy: 'address',
+      atCustomerAddress: true,
     },
     technician: null,
     createdAt: '2026-03-09T12:00:00.000Z',

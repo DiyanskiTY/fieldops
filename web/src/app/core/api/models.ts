@@ -22,7 +22,9 @@ export type TechnicianList = Schemas['TechnicianList'];
 export type Position = NonNullable<Technician['position']>;
 
 export type Customer = Schemas['Customer'];
-export type CustomerLocatedBy = Customer['locatedBy'];
+/** How a point on the map was found: the address looked up, or set on the map. */
+export type LocatedBy = Customer['locatedBy'];
+export type JobSite = JobSummary['site'];
 export type CustomerList = Schemas['CustomerList'];
 export type CustomerCreate = Schemas['CustomerCreate'];
 export type CustomerUpdate = Schemas['CustomerUpdate'];

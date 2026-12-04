@@ -5,6 +5,9 @@ import { provideRouter } from '@angular/router';
 import { MessageService } from 'primeng/api';
 
 import { NOW } from '../../core/clock';
+import { By } from '@angular/platform-browser';
+
+import { Locating } from '../../shared/locating';
 import { customer, jobDetail } from '../../testing/fixtures';
 import { JobEditPage } from './job-edit-page';
 
@@ -59,9 +62,41 @@ describe('JobEditPage', () => {
     await fixture.whenStable();
   }
 
+  /** As the dropdown does when the dispatcher picks a customer. */
   async function choose(customerId: number): Promise<void> {
     fixture.componentInstance['form'].controls.customerId.setValue(customerId);
+    fixture.componentInstance['customerChosen']();
     await fixture.whenStable();
+  }
+
+  async function type(id: string, value: string): Promise<void> {
+    const input = (fixture.nativeElement as HTMLElement).querySelector(
+      `#${id}`,
+    ) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  }
+
+  const siteAddress = () => fixture.componentInstance['form'].controls.siteAddress.value;
+  const locating = () =>
+    fixture.debugElement.query(By.directive(Locating))?.componentInstance as Locating | undefined;
+
+  /** Submits the form and answers the request with an error, so that the page stays. */
+  async function submit(): Promise<Record<string, unknown>> {
+    (fixture.nativeElement as HTMLElement)
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    const request = http.expectOne('/api/jobs');
+    const body = request.request.body as Record<string, unknown>;
+    request.flush(
+      { error: { code: 'INTERNAL_ERROR', message: 'Not this time' } },
+      { status: 500, statusText: 'Error' },
+    );
+    await settle();
+    await fixture.whenStable();
+    return body;
   }
 
   const byTestId = (id: string) =>
@@ -110,5 +145,118 @@ describe('JobEditPage', () => {
       'Hotel Vereya bul. Ruski 7, Stara Zagora +359 42 600 100 office@vereya.example',
       'Hotel Vereya ul. General Gurko 54, Stara Zagora +359 42 600 102 ',
     ]);
+  });
+
+  describe('the address of the job', () => {
+    const ELSEWHERE = 'ul. Han Asparuh 12, Stara Zagora';
+
+    async function newJobFor(customerId: number): Promise<void> {
+      await open();
+      await choose(customerId);
+      await type('job-title', 'Boiler annual service');
+    }
+
+    it("is filled in with the chosen customer's address, and follows another choice", async () => {
+      await open();
+      await choose(3);
+      expect(siteAddress()).toBe('bul. Ruski 7, Stara Zagora');
+      expect(text('site-at-customer')).toContain("The customer's address");
+      expect(locating()).toBeUndefined();
+
+      await choose(4);
+      expect(siteAddress()).toBe('ul. General Gurko 54, Stara Zagora');
+    });
+
+    it("keeps an address of the job's own when another customer is chosen", async () => {
+      await open();
+      await choose(3);
+      await type('job-site', ELSEWHERE);
+      expect(text('site-elsewhere')).toContain('for this job only');
+      expect(locating()).toBeDefined();
+
+      await choose(4);
+      expect(siteAddress()).toBe(ELSEWHERE);
+    });
+
+    it("creates a job at the customer's address without an address of its own", async () => {
+      await newJobFor(3);
+      const body = await submit();
+      expect(body['customerId']).toBe(3);
+      expect(body).not.toHaveProperty('siteAddress');
+    });
+
+    it('creates a job somewhere else, looked up or at the point set on the map', async () => {
+      await newJobFor(3);
+      await type('job-site', ELSEWHERE);
+      expect(await submit()).toMatchObject({ siteAddress: ELSEWHERE });
+
+      locating()!.locatedBy.set('map');
+      locating()!.point.set({ lat: 42.4311, lng: 25.6187 });
+      await fixture.whenStable();
+      expect(await submit()).toMatchObject({
+        siteAddress: ELSEWHERE,
+        siteLat: 42.4311,
+        siteLng: 25.6187,
+      });
+    });
+
+    it('asks for the point on the map when the address of the job is not found', async () => {
+      await newJobFor(3);
+      await type('job-site', 'Nowhere street 0');
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      http.expectOne('/api/jobs').flush(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'siteAddress: could not be found on the map',
+            details: [
+              {
+                field: 'siteAddress',
+                message: 'could not be found on the map; send siteLat and siteLng',
+              },
+            ],
+          },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await settle();
+      await fixture.whenStable();
+      expect(locating()!.locatedBy()).toBe('map');
+      expect(byTestId('point-picker')).not.toBeNull();
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+        "The job's address was not found on the map",
+      );
+    });
+
+    it('opens a job somewhere else with its address and the point set on the map', async () => {
+      await open(12);
+      http.expectOne('/api/jobs/12').flush(
+        jobDetail({
+          id: 12,
+          customer: {
+            id: 3,
+            name: 'Hotel Vereya',
+            phone: null,
+            address: 'bul. Ruski 7, Stara Zagora',
+          },
+          site: {
+            address: ELSEWHERE,
+            lat: 42.4311,
+            lng: 25.6187,
+            locatedBy: 'map',
+            atCustomerAddress: false,
+          },
+          allowedActions: ['edit'],
+        }),
+      );
+      await settle();
+      await fixture.whenStable();
+      expect(siteAddress()).toBe(ELSEWHERE);
+      expect(locating()!.locatedBy()).toBe('map');
+      expect(locating()!.point()).toEqual({ lat: 42.4311, lng: 25.6187 });
+    });
   });
 });

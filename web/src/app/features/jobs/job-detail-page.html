@@ -85,7 +85,14 @@
             <dt class="text-muted-color">Customer</dt>
             <dd class="font-medium text-color">{{ job.customer.name }}</dd>
             <dt class="text-muted-color">Address</dt>
-            <dd class="text-color">{{ job.customer.address }}</dd>
+            <dd class="text-color" data-testid="site-address">
+              {{ job.site.address }}
+              @if (!job.site.atCustomerAddress) {
+                <span class="block text-xs text-muted-color">
+                  For this job only. The customer is at {{ job.customer.address }}.
+                </span>
+              }
+            </dd>
             @if (job.customer.phone; as phone) {
               <dt class="text-muted-color">Phone</dt>
               <dd>

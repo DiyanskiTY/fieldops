@@ -27,11 +27,20 @@ const ROUTER_SETUP = jobSummary({
     name: 'Dimitar Kostov',
     phone: '+359 88 123 4567',
     address: 'ul. Tsar Simeon Veliki 112, Stara Zagora',
+  },
+  site: {
+    address: 'ul. Tsar Simeon Veliki 112, Stara Zagora',
     lat: 42.4268,
     lng: 25.6262,
+    locatedBy: 'address',
+    atCustomerAddress: true,
   },
 });
-const BOILER = jobSummary({ id: 8, customer: { ...ROUTER_SETUP.customer, id: 6, lat: 42.42 } });
+const BOILER = jobSummary({
+  id: 8,
+  customer: { ...ROUTER_SETUP.customer, id: 6 },
+  site: { ...ROUTER_SETUP.site, lat: 42.42 },
+});
 
 describe('MapPage', () => {
   let fixture: ComponentFixture<MapPage>;
@@ -150,7 +159,8 @@ describe('MapPage', () => {
       id: 20,
       windowStart: '2026-03-11T07:00:00.000Z',
       windowEnd: '2026-03-11T09:00:00.000Z',
-      customer: { ...ROUTER_SETUP.customer, id: 9, lat: 42.3, lng: 25.4 },
+      customer: { ...ROUTER_SETUP.customer, id: 9 },
+      site: { ...ROUTER_SETUP.site, lat: 42.3, lng: 25.4 },
     });
 
     async function showTomorrow(jobs: JobSummary[]): Promise<void> {

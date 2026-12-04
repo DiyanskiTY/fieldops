@@ -4,7 +4,9 @@ The words FieldOps uses in code, API and docs. One meaning each; when a word cha
 
 ## Domain
 
-**Job**: one piece of work at one customer's address in a time window, for example "Boiler annual service, 09:00 to 11:00". It has a status, a priority and at most one technician.
+**Job**: one piece of work for one customer, at their address or at the job's own **site**, in a time window, for example "Boiler annual service, 09:00 to 11:00". It has a status, a priority and at most one technician.
+
+**Site**: where a job's work is (`site` in the API): the customer's address, which the job follows when it changes, or an address for that job only (`siteAddress`), for a customer who wants the work done somewhere else. A site of its own is put on the map like a customer's address (see Located by). The map pin, the technician's navigation and the report all use the site.
 
 **Status**: where a job is in the workflow: `new`, `assigned`, `en_route` (shown as "On the way"), `in_progress`, `done` or `cancelled`. `done` and `cancelled` are final.
 
@@ -26,7 +28,7 @@ The words FieldOps uses in code, API and docs. One meaning each; when a word cha
 
 **Customer**: a person or business where the work happens: name, contact, address and its coordinates.
 
-**Located by**: how a customer's coordinates were found (`locatedBy`): `address`, the address looked up on the map, or `map`, a point the dispatcher set on the map because the lookup could not find the address or found the wrong place. Sending the address without a point looks it up again in place of a point set before.
+**Located by**: how a customer's (or a job site's) coordinates were found (`locatedBy`): `address`, the address looked up on the map, or `map`, a point the dispatcher set on the map because the lookup could not find the address or found the wrong place. Sending the address without a point looks it up again in place of a point set before.
 
 **Shift**: the time a technician is working. Their location is shared only during a shift, and only the last position is kept, in memory.
 

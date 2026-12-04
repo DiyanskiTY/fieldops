@@ -29,6 +29,7 @@ describe('the forms’ limits match the API’s (api/openapi.json)', () => {
   it.each(['JobCreate', 'JobUpdate'])('%s', (schema) => {
     expect(maxLength(schema, 'title')).toBe(JOB_LIMITS.title);
     expect(maxLength(schema, 'description')).toBe(JOB_LIMITS.description);
+    expect(maxLength(schema, 'siteAddress')).toBe(JOB_LIMITS.siteAddress);
   });
 
   it('JobActionRequest', () => {
