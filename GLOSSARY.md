@@ -26,6 +26,8 @@ The words FieldOps uses in code, API and docs. One meaning each; when a word cha
 
 **Customer**: a person or business where the work happens: name, contact, address and its coordinates.
 
+**Located by**: how a customer's coordinates were found (`locatedBy`): `address`, the address looked up on the map, or `map`, a point the dispatcher set on the map because the lookup could not find the address or found the wrong place. Sending the address without a point looks it up again in place of a point set before.
+
 **Shift**: the time a technician is working. Their location is shared only during a shift, and only the last position is kept, in memory.
 
 **Report**: the result of a done job: notes, photos, the customer's signature and the PDF sent to the customer. The PDF is made once and emailed once, after the job is done (ADR 7); the report records how far it got (`pdfUrl`, `emailedAt`, `emailError`), and a dispatcher can **resend** it.

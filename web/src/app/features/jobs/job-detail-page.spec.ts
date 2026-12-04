@@ -1,3 +1,4 @@
+import { PlatformLocation } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -6,6 +7,7 @@ import { ConfirmationService, MessageService } from 'primeng/api';
 
 import type { JobDetail } from '../../core/api/models';
 import { LIVE_CONNECTION } from '../../core/live/live-connection';
+import { OPENED_FROM_MAP } from '../../shared/back-link';
 import { FakeLiveConnection } from '../../testing/fake-live-connection';
 import { jobDetail } from '../../testing/fixtures';
 import { JobDetailPage } from './job-detail-page';
@@ -187,6 +189,19 @@ describe('JobDetailPage', () => {
     expect(byTestId(page, 'action-cancel')).not.toBeNull();
     expect(byTestId(page, 'action-edit')).not.toBeNull();
     expect(byTestId(page, 'action-unassign')).toBeNull();
+  });
+
+  it('links back to the board, or to the map when the job was opened from it', async () => {
+    let page = await open(jobDetail({ id: 7 }));
+    expect(byTestId(page, 'back')?.getAttribute('href')).toBe('/board');
+    expect(byTestId(page, 'back')?.textContent).toContain('Board');
+    fixture.destroy();
+
+    // What the map's link leaves in the history (specs run on Angular's mock PlatformLocation).
+    TestBed.inject(PlatformLocation).replaceState(OPENED_FROM_MAP, '', '/jobs/7');
+    page = await open(jobDetail({ id: 7 }));
+    expect(byTestId(page, 'back')?.getAttribute('href')).toBe('/map');
+    expect(byTestId(page, 'back')?.textContent).toContain('Map');
   });
 
   it('offers no actions on a done job', async () => {

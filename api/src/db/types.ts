@@ -37,6 +37,10 @@ export interface UserRow {
   created_at: Date;
 }
 
+/** Where a point on the map came from: the address looked up, or a click on the map. */
+export const LOCATED_BY = ['address', 'map'] as const;
+export type LocatedBy = (typeof LOCATED_BY)[number];
+
 export interface CustomerRow {
   id: number;
   name: string;
@@ -45,6 +49,7 @@ export interface CustomerRow {
   address: string;
   lat: number;
   lng: number;
+  located_by: LocatedBy;
   created_at: Date;
   updated_at: Date;
 }
@@ -59,6 +64,14 @@ export interface JobRow {
   window_end: Date;
   priority: JobPriority;
   status: JobStatus;
+  /**
+   * Where the work is when not at the customer's address: all four set, or all null (then the
+   * job is at the customer's address, wherever that is now).
+   */
+  site_address: string | null;
+  site_lat: number | null;
+  site_lng: number | null;
+  site_located_by: LocatedBy | null;
   created_by: number;
   created_at: Date;
   updated_at: Date;

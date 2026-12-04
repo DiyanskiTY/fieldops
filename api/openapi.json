@@ -1706,6 +1706,7 @@
           "address",
           "lat",
           "lng",
+          "locatedBy",
           "createdAt",
           "updatedAt"
         ],
@@ -1745,6 +1746,14 @@
           },
           "lng": {
             "type": "number"
+          },
+          "locatedBy": {
+            "type": "string",
+            "enum": [
+              "address",
+              "map"
+            ],
+            "description": "address: lat and lng are where the address was found; map: a point set on the map."
           },
           "createdAt": {
             "type": "string",
@@ -1891,7 +1900,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "At least one field. A changed address is looked up again. Send lat and lng together, or neither: then the address is looked up on the map.",
+        "description": "At least one field. A changed address is looked up again, and so is an address sent without lat and lng for a customer whose point was set on the map. Send lat and lng together, or neither: then the address is looked up on the map.",
         "minProperties": 1
       },
       "JobSummary": {
@@ -1906,6 +1915,7 @@
           "windowStart",
           "windowEnd",
           "customer",
+          "site",
           "technician",
           "createdAt",
           "updatedAt",
@@ -1964,9 +1974,7 @@
               "id",
               "name",
               "phone",
-              "address",
-              "lat",
-              "lng"
+              "address"
             ],
             "properties": {
               "id": {
@@ -1987,6 +1995,23 @@
                 ]
               },
               "address": {
+                "type": "string",
+                "description": "The customer's own address; the work is at site.address."
+              }
+            }
+          },
+          "site": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "address",
+              "lat",
+              "lng",
+              "locatedBy",
+              "atCustomerAddress"
+            ],
+            "properties": {
+              "address": {
                 "type": "string"
               },
               "lat": {
@@ -1994,8 +2019,21 @@
               },
               "lng": {
                 "type": "number"
+              },
+              "locatedBy": {
+                "type": "string",
+                "enum": [
+                  "address",
+                  "map"
+                ],
+                "description": "address: lat and lng are where the address was found; map: a point set on the map."
+              },
+              "atCustomerAddress": {
+                "type": "boolean",
+                "description": "True when the job is at the customer's address, and follows it when it changes."
               }
-            }
+            },
+            "description": "Where the work is: the customer's address, or one the job has of its own."
           },
           "technician": {
             "anyOf": [
@@ -2191,6 +2229,7 @@
           "windowStart",
           "windowEnd",
           "customer",
+          "site",
           "technician",
           "createdAt",
           "updatedAt",
@@ -2252,9 +2291,7 @@
               "id",
               "name",
               "phone",
-              "address",
-              "lat",
-              "lng"
+              "address"
             ],
             "properties": {
               "id": {
@@ -2275,6 +2312,23 @@
                 ]
               },
               "address": {
+                "type": "string",
+                "description": "The customer's own address; the work is at site.address."
+              }
+            }
+          },
+          "site": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "address",
+              "lat",
+              "lng",
+              "locatedBy",
+              "atCustomerAddress"
+            ],
+            "properties": {
+              "address": {
                 "type": "string"
               },
               "lat": {
@@ -2282,8 +2336,21 @@
               },
               "lng": {
                 "type": "number"
+              },
+              "locatedBy": {
+                "type": "string",
+                "enum": [
+                  "address",
+                  "map"
+                ],
+                "description": "address: lat and lng are where the address was found; map: a point set on the map."
+              },
+              "atCustomerAddress": {
+                "type": "boolean",
+                "description": "True when the job is at the customer's address, and follows it when it changes."
               }
-            }
+            },
+            "description": "Where the work is: the customer's address, or one the job has of its own."
           },
           "technician": {
             "anyOf": [
@@ -2402,6 +2469,29 @@
               "high",
               "urgent"
             ]
+          },
+          "siteAddress": {
+            "description": "Where the work is, when it is not at the customer's address. Null (or left out of a new job): at the customer's address, which the job then follows. Looked up on the map unless siteLat and siteLng are sent.",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "siteLat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "siteLng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
           }
         },
         "required": [
@@ -2410,7 +2500,8 @@
           "windowStart",
           "windowEnd"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Send siteLat and siteLng with siteAddress for a point set on the map, or neither: then siteAddress is looked up."
       },
       "JobUpdate": {
         "type": "object",
@@ -2456,6 +2547,29 @@
               "urgent"
             ]
           },
+          "siteAddress": {
+            "description": "Where the work is, when it is not at the customer's address. Null (or left out of a new job): at the customer's address, which the job then follows. Looked up on the map unless siteLat and siteLng are sent.",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "siteLat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "siteLng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
           "expectedUpdatedAt": {
             "description": "The job's updatedAt as the client last saw it; a newer one on the server gives 409 STALE_JOB.",
             "type": "string",
@@ -2464,7 +2578,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "At least one field to change, besides expectedUpdatedAt."
+        "description": "At least one field to change, besides expectedUpdatedAt. siteAddress null moves the job back to the customer's address; a changed siteAddress is looked up again, and so is one sent without siteLat and siteLng for a job whose point was set on the map. Send siteLat and siteLng with siteAddress for a point set on the map, or neither: then siteAddress is looked up."
       },
       "JobActionRequest": {
         "oneOf": [

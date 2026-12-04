@@ -73,4 +73,9 @@
   .technician-marker--stale {
     @apply bg-surface-500 opacity-70;
   }
+
+  /* A clicked job pin takes the focus; its ring is the sign it was chosen, not a focus outline. */
+  .leaflet-interactive:focus:not(:focus-visible) {
+    outline: none;
+  }
 }

@@ -150,6 +150,50 @@ describe('GET, PATCH and DELETE /api/customers/:id', () => {
     expect(moved.body).toMatchObject(KNOWN_ADDRESSES['ul. Test 2, Stara Zagora']!);
   });
 
+  it('records whether the point was looked up or set on the map, and switches between them', async () => {
+    const address = 'ul. Test 1, Stara Zagora';
+    const created = await create({ name: 'Switcher', address });
+    expect(created.body).toMatchObject({ locatedBy: 'address' });
+    const patch = (body: object) =>
+      request(fx.app).patch(`/api/customers/${created.body.id}`).set(auth).send(body);
+
+    const pinned = await patch({ address, lat: 42.5, lng: 25.5 });
+    expect(pinned.status).toBe(200);
+    expectDocumented(pinned, 'patch', '/customers/{id}');
+    expect(pinned.body).toMatchObject({ lat: 42.5, lng: 25.5, locatedBy: 'map' });
+
+    // Only the phone: the point set on the map stays.
+    const phoned = await patch({ phone: '+359 42 000 001' });
+    expect(phoned.body).toMatchObject({ lat: 42.5, lng: 25.5, locatedBy: 'map' });
+
+    // The same address without a point: look it up instead of the point.
+    const lookedUp = await patch({ address });
+    expect(lookedUp.body).toMatchObject({ ...KNOWN_ADDRESSES[address], locatedBy: 'address' });
+
+    // Looked up already and unchanged: the geocoder is not asked again.
+    const before = geocoder.calls.length;
+    const same = await patch({ name: 'Switcher', address });
+    expect(same.body).toMatchObject({ ...KNOWN_ADDRESSES[address], locatedBy: 'address' });
+    expect(geocoder.calls.length).toBe(before);
+  });
+
+  it('keeps a point set on the map when the address is not found on a later look-up', async () => {
+    const created = await create({
+      name: 'Off the map',
+      address: 'Nowhere street 0',
+      lat: 1,
+      lng: 2,
+    });
+    expect(created.body).toMatchObject({ locatedBy: 'map' });
+    const res = await request(fx.app)
+      .patch(`/api/customers/${created.body.id}`)
+      .set(auth)
+      .send({ address: 'Nowhere street 0' });
+    expect(res.status).toBe(400);
+    const stored = await request(fx.app).get(`/api/customers/${created.body.id}`).set(auth);
+    expect(stored.body).toMatchObject({ lat: 1, lng: 2, locatedBy: 'map' });
+  });
+
   it('refuses an empty change', async () => {
     const created = await create({ name: 'Same', address: 'x', lat: 1, lng: 2 });
     const res = await request(fx.app).patch(`/api/customers/${created.body.id}`).set(auth).send({});

@@ -446,6 +446,11 @@ export interface components {
             address: string;
             lat: number;
             lng: number;
+            /**
+             * @description address: lat and lng are where the address was found; map: a point set on the map.
+             * @enum {string}
+             */
+            locatedBy: "address" | "map";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -463,7 +468,7 @@ export interface components {
             lat?: number;
             lng?: number;
         };
-        /** @description At least one field. A changed address is looked up again. Send lat and lng together, or neither: then the address is looked up on the map. */
+        /** @description At least one field. A changed address is looked up again, and so is an address sent without lat and lng for a customer whose point was set on the map. Send lat and lng together, or neither: then the address is looked up on the map. */
         CustomerUpdate: {
             name?: string;
             phone?: string | null;

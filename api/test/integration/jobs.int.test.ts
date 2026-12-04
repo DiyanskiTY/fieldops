@@ -14,6 +14,8 @@ import {
   closeApiFixture,
   DISPATCHER_EMAIL,
   eventCount,
+  fakeGeocoder,
+  KNOWN_ADDRESSES,
   jobByTitle,
   signIn,
   startApiFixture,
@@ -68,7 +70,8 @@ describe('GET /api/jobs', () => {
     const installing = jobs.find((job) => job.title === 'Install split AC unit');
     expect(installing).toMatchObject({
       status: 'assigned',
-      customer: { name: 'Ivelina Georgieva', lat: 42.4174972, lng: 25.6130463 },
+      customer: { name: 'Ivelina Georgieva' },
+      site: { lat: 42.4174972, lng: 25.6130463, atCustomerAddress: true },
       technician: { name: 'Georgi Ivanov' },
       allowedActions: ['assign', 'unassign', 'cancel', 'edit'],
     });
@@ -348,6 +351,7 @@ describe('the jobs module enforces its own rules', () => {
       logger: createLogger(fx.config),
       views: createJobViews({ db: fx.db, links: fileLinksFor(fx.config) }),
       files: createFileStore(fx.config.uploadDir),
+      geocoder: fakeGeocoder(),
     });
 
   // Called directly, without the router's requireRole in front of it.
@@ -378,5 +382,113 @@ describe('the jobs module enforces its own rules', () => {
       status: 400,
       details: [{ field: 'windowEnd', message: 'must be after windowStart' }],
     });
+  });
+});
+
+describe("a job's own address (its site)", () => {
+  const create = (body: object) =>
+    request(fx.app).post('/api/jobs').set(dispatcher.auth).send(newJob(body));
+  const patch = (id: number, body: object) =>
+    request(fx.app).patch(`/api/jobs/${id}`).set(dispatcher.auth).send(body);
+  const geocoderCalls = () => (fx.deps.geocoder as ReturnType<typeof fakeGeocoder>).calls.length;
+  const ELSEWHERE = 'ul. Test 1, Stara Zagora';
+
+  it("is the customer's address unless the job has one of its own", async () => {
+    const res = await create({});
+    expect(res.status).toBe(201);
+    expectDocumented(res, 'post', '/jobs');
+    const customer = await fx.db('customers').where({ id: customerId }).first();
+    expect(res.body.site).toEqual({
+      address: customer.address,
+      lat: customer.lat,
+      lng: customer.lng,
+      locatedBy: 'address',
+      atCustomerAddress: true,
+    });
+  });
+
+  it('looks a job address up, or takes the point set on the map', async () => {
+    const lookedUp = await create({ siteAddress: ELSEWHERE });
+    expect(lookedUp.status).toBe(201);
+    expect(lookedUp.body.site).toEqual({
+      address: ELSEWHERE,
+      ...KNOWN_ADDRESSES[ELSEWHERE],
+      locatedBy: 'address',
+      atCustomerAddress: false,
+    });
+    const fetched = await request(fx.app).get(`/api/jobs/${lookedUp.body.id}`).set(dispatcher.auth);
+    expectDocumented(fetched, 'get', '/jobs/{id}');
+    expect(fetched.body.site).toEqual(lookedUp.body.site);
+
+    const pinned = await create({ siteAddress: 'Field by the lake', siteLat: 42.5, siteLng: 25.5 });
+    expect(pinned.body.site).toEqual({
+      address: 'Field by the lake',
+      lat: 42.5,
+      lng: 25.5,
+      locatedBy: 'map',
+      atCustomerAddress: false,
+    });
+  });
+
+  it('asks for the point on the map when the job address is not found', async () => {
+    const res = await create({ siteAddress: 'Nowhere street 0' });
+    expect(res.status).toBe(400);
+    expectDocumented(res, 'post', '/jobs');
+    expect(res.body.error.details).toEqual([
+      { field: 'siteAddress', message: 'could not be found on the map; send siteLat and siteLng' },
+    ]);
+  });
+
+  it.each([
+    [{ siteLat: 42.5, siteLng: 25.5 }, 'siteAddress'],
+    [{ siteAddress: 'x', siteLat: 42.5 }, 'siteLng'],
+    [{ siteAddress: '' }, 'siteAddress'],
+  ])('rejects %j (field %s)', async (body, field) => {
+    const res = await create(body);
+    expect(res.status).toBe(400);
+    expect((res.body.error.details as { field: string }[]).map((d) => d.field)).toContain(field);
+  });
+
+  it("moves back to the customer's address with null, and then follows the customer", async () => {
+    const customer = await request(fx.app)
+      .post('/api/customers')
+      .set(dispatcher.auth)
+      .send({ name: 'Mover Ltd', address: 'Old yard', lat: 42.41, lng: 25.61 });
+    const job = await create({ customerId: customer.body.id, siteAddress: ELSEWHERE });
+    expect(job.body.site.atCustomerAddress).toBe(false);
+
+    const back = await patch(job.body.id, { siteAddress: null });
+    expect(back.status).toBe(200);
+    expectDocumented(back, 'patch', '/jobs/{id}');
+    expect(back.body.site).toMatchObject({ address: 'Old yard', atCustomerAddress: true });
+
+    await request(fx.app)
+      .patch(`/api/customers/${customer.body.id}`)
+      .set(dispatcher.auth)
+      .send({ address: 'New yard', lat: 42.44, lng: 25.66 });
+    const moved = await request(fx.app).get(`/api/jobs/${job.body.id}`).set(dispatcher.auth);
+    expect(moved.body.site).toEqual({
+      address: 'New yard',
+      lat: 42.44,
+      lng: 25.66,
+      locatedBy: 'map',
+      atCustomerAddress: true,
+    });
+  });
+
+  it('switches a job address between the point set on the map and the address looked up', async () => {
+    const job = await create({ siteAddress: ELSEWHERE, siteLat: 42.5, siteLng: 25.5 });
+    expect(job.body.site.locatedBy).toBe('map');
+
+    const lookedUp = await patch(job.body.id, { siteAddress: ELSEWHERE });
+    expect(lookedUp.body.site).toMatchObject({
+      ...KNOWN_ADDRESSES[ELSEWHERE],
+      locatedBy: 'address',
+    });
+
+    const before = geocoderCalls();
+    const same = await patch(job.body.id, { siteAddress: ELSEWHERE, title: 'Renamed' });
+    expect(same.body).toMatchObject({ title: 'Renamed', site: { locatedBy: 'address' } });
+    expect(geocoderCalls()).toBe(before);
   });
 });

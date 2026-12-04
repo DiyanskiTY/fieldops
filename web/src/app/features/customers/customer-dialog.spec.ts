@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 
 import type { Customer } from '../../core/api/models';
-import { PointPicker } from '../../shared/point-picker';
+import { PointMap } from '../../shared/point-map';
 import { customer } from '../../testing/fixtures';
 import { CustomerDialog } from './customer-dialog';
 
@@ -59,6 +59,24 @@ describe('CustomerDialog', () => {
     await fixture.whenStable();
   }
 
+  /** Clicks one of the two ways of putting the customer on the map. */
+  async function locateBy(label: 'Look the address up' | 'Set the point on the map') {
+    const options = document.querySelectorAll<HTMLElement>(
+      '[data-testid="locating"] [role="button"]',
+    );
+    const option = [...options].find((element) => element.textContent?.includes(label));
+    option!.click();
+    await fixture.whenStable();
+  }
+
+  const pointMap = () =>
+    fixture.debugElement.query(By.directive(PointMap))?.componentInstance as PointMap | undefined;
+
+  async function setPoint(point: { lat: number; lng: number }): Promise<void> {
+    pointMap()!.point.set(point);
+    await fixture.whenStable();
+  }
+
   async function fillNewCustomer(): Promise<void> {
     await open();
     await type('customer-name', '  Orbit Print Shop ');
@@ -102,14 +120,99 @@ describe('CustomerDialog', () => {
     await submit(); // no point yet: nothing is sent
     expect(byTestId('dialog-error')?.textContent).toContain('Click on the map');
 
-    const picker = fixture.debugElement.query(By.directive(PointPicker));
-    (picker.componentInstance as PointPicker).point.set({ lat: 42.4251, lng: 25.6343 });
-    await fixture.whenStable();
+    await setPoint({ lat: 42.4251, lng: 25.6343 });
     await submit();
     expect(http.expectOne('/api/customers').request.body).toMatchObject({
       lat: 42.4251,
       lng: 25.6343,
     });
+  });
+
+  it('removes a point set on the map when switched to looking the address up', async () => {
+    await fillNewCustomer();
+    expect(byTestId('address-lookup')?.textContent).toContain('looked up on the map');
+    await locateBy('Set the point on the map');
+    await setPoint({ lat: 42.4251, lng: 25.6343 });
+    expect(byTestId('picked-point')?.textContent).toContain('42.4251, 25.6343');
+
+    await locateBy('Look the address up');
+    expect(byTestId('point-picker')).toBeNull();
+    await submit();
+    const request = http.expectOne('/api/customers');
+    expect(request.request.body).not.toHaveProperty('lat');
+    expect(request.request.body).not.toHaveProperty('lng');
+    request.flush(customer({ id: 9 }));
+    await settle();
+  });
+
+  it('starts a new point after switching back to the map', async () => {
+    await fillNewCustomer();
+    await locateBy('Set the point on the map');
+    await setPoint({ lat: 42.4251, lng: 25.6343 });
+    await locateBy('Look the address up');
+    await locateBy('Set the point on the map');
+    expect(pointMap()!.point()).toBeNull();
+    expect(byTestId('picked-point')?.textContent).toContain('Click on the map');
+
+    await submit(); // no point yet: nothing is sent
+    expect(byTestId('dialog-error')?.textContent).toContain('Click on the map');
+  });
+
+  it('opens a customer whose point was set on the map with that point, and keeps it', async () => {
+    await open(customer({ locatedBy: 'map', lat: 42.4301, lng: 25.6412 }));
+    expect(pointMap()!.point()).toEqual({ lat: 42.4301, lng: 25.6412 });
+    await type('customer-phone', '+359 42 600 109');
+    await submit();
+    const request = http.expectOne('/api/customers/3');
+    expect(request.request.body).toMatchObject({
+      phone: '+359 42 600 109',
+      lat: 42.4301,
+      lng: 25.6412,
+    });
+    request.flush(customer({ locatedBy: 'map' }));
+    await settle();
+  });
+
+  it('has the address looked up in place of a point set on the map', async () => {
+    await open(customer({ locatedBy: 'map', lat: 42.4301, lng: 25.6412 }));
+    await locateBy('Look the address up');
+    expect(byTestId('address-lookup')?.textContent).toContain(
+      'The point set on the map is removed',
+    );
+    await submit();
+    const request = http.expectOne('/api/customers/3');
+    expect(request.request.body).toEqual({
+      name: 'Hotel Vereya',
+      phone: '+359 42 600 100',
+      email: 'office@vereya.example',
+      address: 'bul. Ruski 7, Stara Zagora',
+    });
+    request.flush(customer());
+    await settle();
+  });
+
+  it('makes a fresh map each time it opens', async () => {
+    await open(customer({ locatedBy: 'map', lat: 42.4301, lng: 25.6412 }));
+    const first = pointMap();
+    fixture.componentRef.setInput('visible', false);
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 500)); // the dialog's closing animation
+    fixture.componentRef.setInput(
+      'customer',
+      customer({ id: 4, locatedBy: 'map', lat: 42.41, lng: 25.62 }),
+    );
+    fixture.componentRef.setInput('visible', true);
+    await fixture.whenStable();
+    expect(pointMap()).not.toBe(first);
+    expect(pointMap()!.point()).toEqual({ lat: 42.41, lng: 25.62 });
+  });
+
+  it('opens the map where a looked-up customer is now, with no point yet', async () => {
+    await open(customer({ locatedBy: 'address', lat: 42.4246, lng: 25.6306 }));
+    expect(byTestId('point-picker')).toBeNull();
+    await locateBy('Set the point on the map');
+    expect(pointMap()!.point()).toBeNull();
+    expect(pointMap()!.near()).toEqual({ lat: 42.4246, lng: 25.6306 });
   });
 
   it('offers the map when the address lookup is down', async () => {

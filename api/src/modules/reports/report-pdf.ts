@@ -13,6 +13,8 @@ export interface ReportData {
   title: string;
   description: string | null;
   customer: { name: string; address: string; phone: string | null };
+  /** Where the work was done, when not at the customer's address. */
+  siteAddress: string | null;
   technicianName: string | null;
   windowStart: Date;
   windowEnd: Date;
@@ -133,7 +135,12 @@ export function renderReport(data: ReportData): Promise<Buffer> {
 
   row('Job', data.title);
   row('Customer', data.customer.name);
-  row('Address', data.customer.address);
+  if (data.siteAddress === null) {
+    row('Address', data.customer.address);
+  } else {
+    row('Work done at', data.siteAddress);
+    row("Customer's address", data.customer.address);
+  }
   if (data.customer.phone) row('Phone', data.customer.phone);
   if (data.technicianName) row('Technician', data.technicianName);
   row('Time window', window(data.windowStart, data.windowEnd));

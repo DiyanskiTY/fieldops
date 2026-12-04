@@ -1,8 +1,9 @@
 <a
-  routerLink="/board"
+  [routerLink]="back.path"
   class="mb-4 inline-flex items-center gap-1.5 self-start rounded-border text-sm text-muted-color hover:text-color focus-visible:outline-2 focus-visible:outline-primary"
+  data-testid="back"
 >
-  <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i> Board
+  <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i> {{ back.label }}
 </a>
 
 @if (loadError(); as error) {

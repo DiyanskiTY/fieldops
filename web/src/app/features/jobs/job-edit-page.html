@@ -5,7 +5,7 @@
   <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i> {{ editing() ? 'Job' : 'Board' }}
 </a>
 
-<section aria-labelledby="job-form-heading" class="max-w-2xl">
+<section aria-labelledby="job-form-heading" class="max-w-4xl">
   <h1 id="job-form-heading" class="mb-6 text-2xl font-semibold text-color">
     {{ editing() ? 'Edit job' : 'New job' }}
   </h1>
@@ -38,8 +38,9 @@
     [formGroup]="form"
     (ngSubmit)="save()"
     novalidate
-    class="flex flex-col gap-5 rounded-border border border-surface bg-surface-0 p-6"
+    class="grid grid-cols-1 gap-5 rounded-border border border-surface bg-surface-0 p-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-x-8"
   >
+    <!-- On wide screens the chosen customer is beside the fields (column 2), else under its field. -->
     <div class="flex flex-col gap-1.5">
       <label for="job-customer" class="text-sm font-medium text-color">Customer</label>
       <p-select
@@ -49,12 +50,23 @@
         optionLabel="label"
         optionValue="id"
         [filter]="true"
-        filterBy="label"
+        filterBy="search"
+        filterPlaceholder="Name, address, phone or email"
         placeholder="Choose a customer"
         appendTo="body"
         styleClass="w-full"
         [attr.aria-invalid]="showError('customerId')"
-      />
+      >
+        <ng-template #item let-option>
+          <span class="flex min-w-0 flex-col">
+            <span class="font-medium">{{ option.customer.name }}</span>
+            <span class="text-xs text-muted-color">
+              {{ option.customer.address
+              }}{{ option.customer.phone ? ' · ' + option.customer.phone : '' }}
+            </span>
+          </span>
+        </ng-template>
+      </p-select>
       @if (showError('customerId')) {
         <small class="text-red-700">
           {{ form.controls.customerId.getError('server') ?? 'Choose the customer.' }}
@@ -64,6 +76,22 @@
         Not in the list?
         <a routerLink="/customers" class="text-primary hover:underline">Add the customer</a> first.
       </small>
+    </div>
+
+    <div
+      class="lg:col-start-2 lg:row-span-5 lg:row-start-1 lg:self-start"
+      [class.max-lg:hidden]="!selectedCustomer()"
+    >
+      @if (selectedCustomer(); as customer) {
+        <app-customer-summary [customer]="customer" />
+      } @else {
+        <p
+          class="rounded-border border border-dashed border-surface p-4 text-sm text-muted-color"
+          data-testid="no-customer"
+        >
+          Choose a customer to see their address, phone and email, and where they are.
+        </p>
+      }
     </div>
 
     <div class="flex flex-col gap-1.5">
@@ -160,7 +188,7 @@
       ></textarea>
     </div>
 
-    <div class="flex justify-end gap-2 border-t border-surface pt-5">
+    <div class="flex justify-end gap-2 border-t border-surface pt-5 lg:col-span-2">
       <p-button
         label="Cancel"
         severity="secondary"

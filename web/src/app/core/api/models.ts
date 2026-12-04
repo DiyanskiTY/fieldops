@@ -22,6 +22,7 @@ export type TechnicianList = Schemas['TechnicianList'];
 export type Position = NonNullable<Technician['position']>;
 
 export type Customer = Schemas['Customer'];
+export type CustomerLocatedBy = Customer['locatedBy'];
 export type CustomerList = Schemas['CustomerList'];
 export type CustomerCreate = Schemas['CustomerCreate'];
 export type CustomerUpdate = Schemas['CustomerUpdate'];

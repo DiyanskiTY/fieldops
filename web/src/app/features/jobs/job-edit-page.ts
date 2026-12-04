@@ -9,6 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
@@ -28,6 +29,7 @@ import type { Customer, JobDetail, JobPriority } from '../../core/api/models';
 import { NOW } from '../../core/clock';
 import { PRIORITY_LABELS } from '../../shared/job-labels';
 import { applyServerErrors } from '../../shared/server-errors';
+import { CustomerSummary } from './customer-summary';
 import { createJobForm, jobFormValue, toJobCreate, toJobUpdate } from './job-form';
 
 const PRIORITIES: JobPriority[] = ['low', 'normal', 'high', 'urgent'];
@@ -45,6 +47,7 @@ const PRIORITIES: JobPriority[] = ['low', 'normal', 'high', 'urgent'];
     SelectModule,
     SelectButtonModule,
     TextareaModule,
+    CustomerSummary,
   ],
   templateUrl: './job-edit-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,12 +72,24 @@ export class JobEditPage {
   }));
 
   protected readonly customers = signal<Customer[]>([]);
+  /** Each customer once, with the address and phone that tell namesakes apart. */
   protected readonly customerOptions = computed(() =>
     this.customers().map((customer) => ({
       id: customer.id,
       label: `${customer.name} · ${customer.address}`,
+      customer,
+      /** What the dropdown's search looks in. */
+      search: [customer.name, customer.address, customer.phone, customer.email].join(' '),
     })),
   );
+  private readonly customerId = toSignal(this.form.controls.customerId.valueChanges, {
+    initialValue: this.form.controls.customerId.value,
+  });
+  /** The chosen customer, shown beside the form. */
+  protected readonly selectedCustomer = computed(() => {
+    const id = this.customerId();
+    return this.customers().find((customer) => customer.id === id) ?? null;
+  });
   protected readonly original = signal<JobDetail | null>(null);
   protected readonly editing = computed(() => this.id() !== undefined);
   protected readonly editable = computed(() => {

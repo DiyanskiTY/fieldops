@@ -5,6 +5,8 @@ import { conflict, forbidden, HttpError, notFound, validationError } from '../..
 import type { Logger } from '../../logger.js';
 import type { AuthUser } from '../auth/require-auth.js';
 import { activeUsers } from '../auth/users.js';
+import type { Geocoder } from '../customers/geocoder.js';
+import { placeAddress, type AddressFields } from '../customers/place-address.js';
 import { newFileRef, storedPath, type FileRef, type FileStore } from '../files/file-store.js';
 import {
   allowedActions,
@@ -38,6 +40,11 @@ export interface JobInput {
   windowStart: Date;
   windowEnd: Date;
   priority?: JobPriority;
+  /** Where the work is when not at the customer's address; null for the customer's address. */
+  siteAddress?: string | null;
+  /** A point set on the map for siteAddress; without it siteAddress is looked up. */
+  siteLat?: number;
+  siteLng?: number;
 }
 
 export interface UpdateOptions {
@@ -97,6 +104,8 @@ export interface JobsDeps {
   logger: Logger;
   views: JobViews;
   files: FileStore;
+  /** Looks up a job's own address. */
+  geocoder: Geocoder;
   listeners?: readonly JobChangeListener[];
 }
 
@@ -139,10 +148,58 @@ function requireDispatcher(actor: Actor): void {
   if (actor.role !== 'dispatcher') throw forbidden('Only a dispatcher can create or edit jobs');
 }
 
+const SITE_FIELDS: AddressFields = { address: 'siteAddress', point: 'siteLat and siteLng' };
+
+type SiteColumns = Pick<JobRow, 'site_address' | 'site_lat' | 'site_lng' | 'site_located_by'>;
+
+/** At the customer's address. */
+const NO_SITE: SiteColumns = {
+  site_address: null,
+  site_lat: null,
+  site_lng: null,
+  site_located_by: null,
+};
+
 /** Lets a status change write more rows in its transaction (the report of a completion). */
 type AlsoInTransaction = (trx: Knex.Transaction, job: JobRow) => Promise<void>;
 
-export function createJobs({ db, logger, views, files, listeners = [] }: JobsDeps): Jobs {
+export function createJobs({ db, logger, views, files, geocoder, listeners = [] }: JobsDeps): Jobs {
+  /** The site columns for an address of the job's own: the point as sent, or the address looked up. */
+  async function placeSite(input: Partial<JobInput>, address: string): Promise<SiteColumns> {
+    const placed = await placeAddress(
+      geocoder,
+      address,
+      { lat: input.siteLat, lng: input.siteLng },
+      SITE_FIELDS,
+    );
+    return {
+      site_address: address,
+      site_lat: placed.lat,
+      site_lng: placed.lng,
+      site_located_by: placed.locatedBy,
+    };
+  }
+
+  /**
+   * The site columns an edit changes, if any. Like a customer's address: a new point, a changed
+   * address, or the address sent without a point for a site set on the map (look it up
+   * instead) is placed again; an unchanged address that was looked up stays where it is.
+   * Read before the job's row is locked, as a lookup can take a second or more.
+   */
+  async function siteChange(id: number, input: Partial<JobInput>): Promise<Partial<SiteColumns>> {
+    if (input.siteAddress === undefined) return {};
+    if (input.siteAddress === null) return NO_SITE;
+    if (input.siteLat === undefined) {
+      const current = await db<JobRow>('jobs')
+        .where({ id })
+        .first('site_address', 'site_located_by');
+      if (current?.site_address === input.siteAddress && current.site_located_by === 'address') {
+        return {};
+      }
+    }
+    return placeSite(input, input.siteAddress);
+  }
+
   async function lockJob(trx: Knex.Transaction, id: number, actor: Actor): Promise<JobRow> {
     const row = await trx<JobRow>('jobs').where({ id }).forUpdate().first();
     if (!row || (actor.role === 'technician' && row.technician_id !== actor.id)) {
@@ -266,6 +323,7 @@ export function createJobs({ db, logger, views, files, listeners = [] }: JobsDep
     async create(input, actor) {
       requireDispatcher(actor);
       checkWindow(input.windowStart, input.windowEnd);
+      const site = input.siteAddress ? await placeSite(input, input.siteAddress) : NO_SITE;
       const id = await db.transaction(async (trx) => {
         await assertCustomer(trx, input.customerId);
         const jobId = insertedId(
@@ -277,6 +335,7 @@ export function createJobs({ db, logger, views, files, listeners = [] }: JobsDep
             window_end: input.windowEnd,
             priority: input.priority ?? 'normal',
             status: 'new',
+            ...site,
             created_by: actor.id,
           }),
         );
@@ -293,6 +352,7 @@ export function createJobs({ db, logger, views, files, listeners = [] }: JobsDep
 
     async update(id, input, actor, options = {}) {
       requireDispatcher(actor);
+      const site = await siteChange(id, input);
       const previousTechnicianId = await db.transaction(async (trx) => {
         const row = await lockJob(trx, id, actor);
         checkNotStale(row, options.expectedUpdatedAt);
@@ -316,6 +376,7 @@ export function createJobs({ db, logger, views, files, listeners = [] }: JobsDep
             window_start: input.windowStart,
             window_end: input.windowEnd,
             priority: input.priority,
+            ...site,
             updated_at: touch(trx),
           });
         return row.technician_id;

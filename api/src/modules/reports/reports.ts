@@ -78,6 +78,7 @@ export function createReports({ db, config, logger, mailer, files }: ReportsDeps
       title: job.title,
       description: job.description,
       customer: { name: customer.name, address: customer.address, phone: customer.phone },
+      siteAddress: job.site_address,
       technicianName: technician?.name ?? null,
       windowStart: job.window_start,
       windowEnd: job.window_end,

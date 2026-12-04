@@ -7,6 +7,7 @@ import type {
   JobReportRow,
   JobRow,
   JobStatus,
+  LocatedBy,
 } from '../../db/types.js';
 import { notFound, validationError } from '../../lib/http-error.js';
 import type { FileLinks } from '../files/file-links.js';
@@ -30,16 +31,27 @@ export interface JobSummaryDto {
     id: number;
     name: string;
     phone: string | null;
+    /** The customer's own address; the work is at site.address. */
     address: string;
-    lat: number;
-    lng: number;
   };
+  /** Where the work is: the customer's address, or one the job has of its own. */
+  site: JobSiteDto;
   technician: { id: number; name: string } | null;
   createdAt: string;
   /** Send back as expectedUpdatedAt to make a change only if nobody changed the job since. */
   updatedAt: string;
   /** What the signed-in user can do with the job now (the workflow's answer). */
   allowedActions: JobCapability[];
+}
+
+export interface JobSiteDto {
+  address: string;
+  lat: number;
+  lng: number;
+  /** "address": the address looked up on the map; "map": a point set on the map. */
+  locatedBy: LocatedBy;
+  /** True when the job is at the customer's address, and follows it when it changes. */
+  atCustomerAddress: boolean;
 }
 
 export interface JobEventDto {
@@ -95,6 +107,7 @@ interface SummaryRow extends JobRow {
   customer_address: string;
   customer_lat: number;
   customer_lng: number;
+  customer_located_by: LocatedBy;
   technician_name: string | null;
 }
 
@@ -114,6 +127,31 @@ function person(id: number | null, name: string | null): { id: number; name: str
   return id === null || name === null ? null : { id, name };
 }
 
+/** The job's own address when it has one (all four columns are set together), else the customer's. */
+function siteOf(row: SummaryRow): JobSiteDto {
+  if (
+    row.site_address !== null &&
+    row.site_lat !== null &&
+    row.site_lng !== null &&
+    row.site_located_by !== null
+  ) {
+    return {
+      address: row.site_address,
+      lat: row.site_lat,
+      lng: row.site_lng,
+      locatedBy: row.site_located_by,
+      atCustomerAddress: false,
+    };
+  }
+  return {
+    address: row.customer_address,
+    lat: row.customer_lat,
+    lng: row.customer_lng,
+    locatedBy: row.customer_located_by,
+    atCustomerAddress: true,
+  };
+}
+
 function toSummary(row: SummaryRow, viewer: Actor): JobSummaryDto {
   return {
     id: row.id,
@@ -128,9 +166,8 @@ function toSummary(row: SummaryRow, viewer: Actor): JobSummaryDto {
       name: row.customer_name,
       phone: row.customer_phone,
       address: row.customer_address,
-      lat: row.customer_lat,
-      lng: row.customer_lng,
     },
+    site: siteOf(row),
     technician: person(row.technician_id, row.technician_name),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
@@ -183,6 +220,7 @@ function visibleJobs(db: Knex, actor: Actor) {
       'c.address as customer_address',
       'c.lat as customer_lat',
       'c.lng as customer_lng',
+      'c.located_by as customer_located_by',
       't.name as technician_name',
     );
   if (actor.role === 'technician') query.where('j.technician_id', actor.id);

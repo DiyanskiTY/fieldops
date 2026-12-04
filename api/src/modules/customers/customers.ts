@@ -1,8 +1,9 @@
 import type { Knex } from 'knex';
-import type { CustomerRow } from '../../db/types.js';
+import type { CustomerRow, LocatedBy } from '../../db/types.js';
 import { insertedId, isReferencedRowError } from '../../lib/db-errors.js';
-import { conflict, HttpError, notFound, validationError } from '../../lib/http-error.js';
-import { GeocoderUnavailableError, type Coordinates, type Geocoder } from './geocoder.js';
+import { conflict, notFound } from '../../lib/http-error.js';
+import type { Geocoder } from './geocoder.js';
+import { placeAddress, type AddressFields } from './place-address.js';
 
 export interface CustomerDto {
   id: number;
@@ -12,11 +13,13 @@ export interface CustomerDto {
   address: string;
   lat: number;
   lng: number;
+  /** "address": lat and lng are where the address was found; "map": a point set on the map. */
+  locatedBy: LocatedBy;
   createdAt: string;
   updatedAt: string;
 }
 
-/** lat and lng come together or not at all; without them the address is geocoded. */
+/** lat and lng come together (a point set on the map) or not at all: then the address is geocoded. */
 export interface CustomerInput {
   name: string;
   phone?: string | null;
@@ -43,9 +46,12 @@ export const toCustomerDto = (row: CustomerRow): CustomerDto => ({
   address: row.address,
   lat: row.lat,
   lng: row.lng,
+  locatedBy: row.located_by,
   createdAt: row.created_at.toISOString(),
   updatedAt: row.updated_at.toISOString(),
 });
+
+const ADDRESS_FIELDS: AddressFields = { address: 'address', point: 'lat and lng' };
 
 /** LIKE pattern for a substring search, with % and _ in the text matched literally. */
 const containing = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -57,29 +63,10 @@ export function createCustomers({ db, geocoder }: { db: Knex; geocoder: Geocoder
     return row;
   }
 
-  /** The coordinates as sent, or the address geocoded when they were not. */
-  async function locate(input: Partial<CustomerInput>, address: string): Promise<Coordinates> {
-    if (input.lat !== undefined && input.lng !== undefined)
-      return { lat: input.lat, lng: input.lng };
-    let found: Coordinates | null;
-    try {
-      found = await geocoder.locate(address);
-    } catch (error) {
-      if (error instanceof GeocoderUnavailableError) {
-        throw new HttpError(
-          503,
-          'UPSTREAM_UNAVAILABLE',
-          `${error.message}; send lat and lng instead`,
-        );
-      }
-      throw error;
-    }
-    if (!found) {
-      throw validationError([
-        { field: 'address', message: 'could not be found on the map; send lat and lng' },
-      ]);
-    }
-    return found;
+  /** The columns for where the customer is: the point as sent, or the address looked up. */
+  async function locate(input: Partial<CustomerInput>, address: string) {
+    const placed = await placeAddress(geocoder, address, input, ADDRESS_FIELDS);
+    return { lat: placed.lat, lng: placed.lng, located_by: placed.locatedBy };
   }
 
   return {
@@ -95,28 +82,30 @@ export function createCustomers({ db, geocoder }: { db: Knex; geocoder: Geocoder
     },
 
     async create(input) {
-      const { lat, lng } = await locate(input, input.address);
       const ids = await db('customers').insert({
         name: input.name,
         phone: input.phone ?? null,
         email: input.email ?? null,
         address: input.address,
-        lat,
-        lng,
+        ...(await locate(input, input.address)),
       });
       return toCustomerDto(await find(insertedId(ids)));
     },
 
     async update(id, input) {
       const current = await find(id);
-      const moved =
-        (input.address !== undefined && input.address !== current.address) ||
-        input.lat !== undefined;
+      // A new point, a changed address, or the address sent without a point for a customer
+      // whose point was set on the map: the address is to be looked up instead. An unchanged
+      // address that was looked up before would only be found in the same place again.
+      const relocate =
+        input.lat !== undefined ||
+        (input.address !== undefined &&
+          (input.address !== current.address || current.located_by === 'map'));
       const { lat: _lat, lng: _lng, ...fields } = input;
-      const coordinates = moved ? await locate(input, input.address ?? current.address) : {};
+      const location = relocate ? await locate(input, input.address ?? current.address) : {};
       await db('customers')
         .where({ id })
-        .update({ ...fields, ...coordinates });
+        .update({ ...fields, ...location });
       return toCustomerDto(await find(id));
     },
 

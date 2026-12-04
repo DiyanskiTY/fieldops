@@ -8,9 +8,8 @@ import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
 import { changeErrorMessage, type ApiError } from '../../core/api/api-error';
 import type { JobStatus, JobSummary, Technician } from '../../core/api/models';
-import { NOW } from '../../core/clock';
-import { DispatchStore, startOfDay } from '../../core/dispatch/dispatch-store';
-import { formatDay } from '../../shared/format';
+import { DispatchStore } from '../../core/dispatch/dispatch-store';
+import { DaySwitcher } from '../../shared/day-switcher';
 import { STATUS_LABELS } from '../../shared/job-labels';
 import { boardColumns, workload } from './board-columns';
 import { JobCard } from './job-card';
@@ -31,6 +30,7 @@ import { JobCard } from './job-card';
     MessageModule,
     ToggleSwitchModule,
     JobCard,
+    DaySwitcher,
   ],
   templateUrl: './board-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,7 +38,6 @@ import { JobCard } from './job-card';
 export class BoardPage {
   protected readonly store = inject(DispatchStore);
   private readonly messages = inject(MessageService);
-  private readonly now = inject(NOW);
 
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly showCancelled = signal(false);
@@ -48,10 +47,6 @@ export class BoardPage {
   protected readonly openJobs = computed(() => workload(this.store.jobs()));
   protected readonly cancelledCount = computed(
     () => this.store.jobs().filter((job) => job.status === 'cancelled').length,
-  );
-  protected readonly dayLabel = computed(() => formatDay(this.store.day()));
-  protected readonly isToday = computed(
-    () => this.store.day().getTime() === startOfDay(this.now()).getTime(),
   );
 
   /** Which jobs may be dropped where (the API's allowedActions decide). */
@@ -76,15 +71,6 @@ export class BoardPage {
     if (event.previousContainer === event.container) return;
     const job = event.item.data;
     this.report(job, this.store.unassign(job.id));
-  }
-
-  protected moveDay(days: number): void {
-    const day = this.store.day();
-    this.store.showDay(new Date(day.getFullYear(), day.getMonth(), day.getDate() + days));
-  }
-
-  protected showToday(): void {
-    this.store.showDay(this.now());
   }
 
   protected openJobsLabel(technician: Technician): string {

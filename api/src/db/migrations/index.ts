@@ -6,6 +6,8 @@ import * as createJobEvents from './0004_create_job_events.js';
 import * as createJobPhotos from './0005_create_job_photos.js';
 import * as createJobReports from './0006_create_job_reports.js';
 import * as createDevices from './0007_create_devices.js';
+import * as addCustomersLocatedBy from './0008_add_customers_located_by.js';
+import * as addJobsSite from './0009_add_jobs_site.js';
 
 /**
  * All migrations, in the order they run; new ones are appended. A static list instead of a
@@ -19,6 +21,8 @@ export const MIGRATIONS: readonly (readonly [name: string, migration: Knex.Migra
   ['0005_create_job_photos', createJobPhotos],
   ['0006_create_job_reports', createJobReports],
   ['0007_create_devices', createDevices],
+  ['0008_add_customers_located_by', addCustomersLocatedBy],
+  ['0009_add_jobs_site', addJobsSite],
 ];
 
 const migrationSource: Knex.MigrationSource<string> = {

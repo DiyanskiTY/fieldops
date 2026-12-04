@@ -7,111 +7,126 @@
   [style]="{ width: '34rem' }"
   [breakpoints]="{ '640px': '95vw' }"
 >
-  <form
-    [formGroup]="form"
-    (ngSubmit)="save()"
-    novalidate
-    class="flex flex-col gap-4"
-    id="customer-form"
-  >
-    <div class="flex flex-col gap-1.5">
-      <label for="customer-name" class="text-sm font-medium text-color">Name</label>
-      <input pInputText id="customer-name" formControlName="name" [maxlength]="limits.name" />
-      @if (showError('name')) {
-        <small class="text-red-700" data-testid="name-error">{{
-          form.controls.name.getError('server') ?? 'Enter the name.'
-        }}</small>
-      }
-    </div>
-
-    <div class="grid gap-4 sm:grid-cols-2">
+  <!-- A template, not projected content: made on each opening, so the map starts afresh. -->
+  <ng-template #content>
+    <form
+      [formGroup]="form"
+      (ngSubmit)="save()"
+      novalidate
+      class="flex flex-col gap-4"
+      id="customer-form"
+    >
       <div class="flex flex-col gap-1.5">
-        <label for="customer-phone" class="text-sm font-medium text-color">
-          Phone <span class="font-normal text-muted-color">(optional)</span>
-        </label>
-        <input
-          pInputText
-          id="customer-phone"
-          type="tel"
-          formControlName="phone"
-          [maxlength]="limits.phone"
-        />
-        @if (showError('phone')) {
-          <small class="text-red-700">{{
-            form.controls.phone.getError('server') ?? 'Use at most ' + limits.phone + ' characters.'
+        <label for="customer-name" class="text-sm font-medium text-color">Name</label>
+        <input pInputText id="customer-name" formControlName="name" [maxlength]="limits.name" />
+        @if (showError('name')) {
+          <small class="text-red-700" data-testid="name-error">{{
+            form.controls.name.getError('server') ?? 'Enter the name.'
           }}</small>
         }
       </div>
-      <div class="flex flex-col gap-1.5">
-        <label for="customer-email" class="text-sm font-medium text-color">
-          Email <span class="font-normal text-muted-color">(for the reports)</span>
-        </label>
-        <input
-          pInputText
-          id="customer-email"
-          type="email"
-          formControlName="email"
-          [maxlength]="limits.email"
-        />
-        @if (showError('email')) {
-          <small class="text-red-700" data-testid="email-error">{{
-            form.controls.email.getError('server') ?? 'Enter a valid email address.'
-          }}</small>
-        }
-      </div>
-    </div>
 
-    <div class="flex flex-col gap-1.5">
-      <label for="customer-address" class="text-sm font-medium text-color">Address</label>
-      <input
-        pInputText
-        id="customer-address"
-        formControlName="address"
-        [maxlength]="limits.address"
-        placeholder="e.g. General Gurko 54, Stara Zagora"
-      />
-      @if (showError('address')) {
-        <small class="text-red-700">{{
-          form.controls.address.getError('server') ?? 'Enter the address.'
-        }}</small>
-      }
-      @if (!pickOnMap()) {
-        <small class="text-muted-color">
-          It is looked up on the map when you save.
-          <button type="button" class="text-primary hover:underline" (click)="setPickOnMap(true)">
-            Set the point on the map instead
-          </button>
-        </small>
-      }
-    </div>
-
-    @if (pickOnMap()) {
-      <div class="flex flex-col gap-1.5" data-testid="point-picker">
-        <span class="flex items-center justify-between text-sm font-medium text-color">
-          Where the customer is
-          <button
-            type="button"
-            class="text-xs font-normal text-primary hover:underline"
-            (click)="setPickOnMap(false)"
-          >
-            Look the address up instead
-          </button>
-        </span>
-        <app-point-picker [(point)]="point" />
-        <small class="text-muted-color">
-          @if (point(); as picked) {
-            {{ picked.lat }}, {{ picked.lng }}
-          } @else {
-            Click on the map.
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="flex flex-col gap-1.5">
+          <label for="customer-phone" class="text-sm font-medium text-color">
+            Phone <span class="font-normal text-muted-color">(optional)</span>
+          </label>
+          <input
+            pInputText
+            id="customer-phone"
+            type="tel"
+            formControlName="phone"
+            [maxlength]="limits.phone"
+          />
+          @if (showError('phone')) {
+            <small class="text-red-700">{{
+              form.controls.phone.getError('server') ??
+                'Use at most ' + limits.phone + ' characters.'
+            }}</small>
           }
-        </small>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label for="customer-email" class="text-sm font-medium text-color">
+            Email <span class="font-normal text-muted-color">(for the reports)</span>
+          </label>
+          <input
+            pInputText
+            id="customer-email"
+            type="email"
+            formControlName="email"
+            [maxlength]="limits.email"
+          />
+          @if (showError('email')) {
+            <small class="text-red-700" data-testid="email-error">{{
+              form.controls.email.getError('server') ?? 'Enter a valid email address.'
+            }}</small>
+          }
+        </div>
       </div>
-    }
 
-    @if (error(); as message) {
-      <p-message severity="warn" role="alert" data-testid="dialog-error">{{ message }}</p-message>
-    }
-  </form>
+      <div class="flex flex-col gap-1.5">
+        <label for="customer-address" class="text-sm font-medium text-color">Address</label>
+        <input
+          pInputText
+          id="customer-address"
+          formControlName="address"
+          [maxlength]="limits.address"
+          placeholder="e.g. General Gurko 54, Stara Zagora"
+        />
+        @if (showError('address')) {
+          <small class="text-red-700">{{
+            form.controls.address.getError('server') ?? 'Enter the address.'
+          }}</small>
+        }
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <span id="customer-locating-label" class="text-sm font-medium text-color">
+          Where the customer is on the map
+        </span>
+        <p-selectbutton
+          formControlName="locatedBy"
+          [options]="locatingOptions"
+          optionLabel="label"
+          optionValue="value"
+          [allowEmpty]="false"
+          ariaLabelledBy="customer-locating-label"
+          (onChange)="switchedLocating()"
+          data-testid="locating"
+        />
+        @if (locatedBy() === 'address') {
+          <small class="text-muted-color" data-testid="address-lookup">
+            @if (customer()?.locatedBy === 'map') {
+              The point set on the map is removed: the address is looked up when you save.
+            } @else {
+              The address is looked up on the map when you save.
+            }
+          </small>
+        } @else {
+          <div class="flex flex-col gap-1.5" data-testid="point-picker">
+            <app-point-map
+              class="block h-64"
+              [(point)]="point"
+              [near]="near()"
+              [pickable]="true"
+              label="Map: click where the customer is"
+            />
+            <small class="text-muted-color" data-testid="picked-point">
+              @if (point(); as picked) {
+                {{ picked.lat }}, {{ picked.lng }}. Click elsewhere to move it.
+              } @else {
+                Click on the map where the customer is.
+              }
+            </small>
+          </div>
+        }
+      </div>
+
+      @if (error(); as message) {
+        <p-message severity="warn" role="alert" data-testid="dialog-error">{{ message }}</p-message>
+      }
+    </form>
+  </ng-template>
 
   <ng-template #footer>
     <p-button label="Close" [text]="true" severity="secondary" (onClick)="visible.set(false)" />

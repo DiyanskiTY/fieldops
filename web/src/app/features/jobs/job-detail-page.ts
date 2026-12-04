@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { Location } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -27,6 +28,7 @@ import { JobsApi, TechniciansApi, type JobChange } from '../../core/api/fieldops
 import { NOTE_LIMIT } from '../../core/api/limits';
 import type { JobDetail, Technician } from '../../core/api/models';
 import { LIVE_CONNECTION } from '../../core/live/live-connection';
+import { isOpenedFromMap } from '../../shared/back-link';
 import { formatDateTime, formatWindowWithDay } from '../../shared/format';
 import {
   describeEvent,
@@ -60,6 +62,11 @@ export class JobDetailPage {
   private readonly jobsApi = inject(JobsApi);
   private readonly techniciansApi = inject(TechniciansApi);
   private readonly messages = inject(MessageService);
+
+  /** Back to the map when the job was opened from it, otherwise to the board (back-link.ts). */
+  protected readonly back = isOpenedFromMap(inject(Location).getState())
+    ? { label: 'Map', path: '/map' }
+    : { label: 'Board', path: '/board' };
   private loading: Subscription | undefined;
 
   readonly id = input.required({ transform: numberAttribute });

@@ -17,6 +17,7 @@ beforeAll(async () => {
       address: 'ул. Христо Ботев 87, Стара Загора',
       phone: '+359 88 600 104',
     },
+    siteAddress: null,
     technicianName: 'Georgi Ivanov',
     windowStart: new Date('2026-12-03T07:00:00Z'),
     windowEnd: new Date('2026-12-03T09:00:00Z'),
@@ -65,6 +66,14 @@ describe('renderReport', () => {
     ]) {
       expect(text).toContain(expected);
     }
+  });
+
+  it("names the place of the work when it is not the customer's address", async () => {
+    const { text } = await read(
+      await renderReport({ ...base, siteAddress: 'бул. Цар Симеон Велики 120, Стара Загора' }),
+    );
+    expect(text).toContain('Work done at бул. Цар Симеон Велики 120, Стара Загора');
+    expect(text).toContain("Customer's address ул. Христо Ботев 87, Стара Загора");
   });
 
   it('keeps words searchable and copyable (no fi or ffi ligatures)', async () => {

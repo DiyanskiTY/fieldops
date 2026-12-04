@@ -4,15 +4,15 @@ The web dashboard dispatchers work in: Angular 21 with signals, PrimeNG 21, Tail
 
 ## Pages
 
-| Page                     | What it does                                                                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/login`                 | Sign in. Development builds offer the demo dispatcher and technician.                                                                          |
-| `/board`                 | The day's jobs by status, with the technicians above. Drop a job on a technician to assign it, on the New column to take it back. Day by day.  |
-| `/map`                   | The day's jobs as pins coloured by status, and the technicians on shift as markers that move live. A position over 2 minutes old fades.        |
-| `/jobs/new`, `/:id/edit` | Create or change a job: customer, title, time window, priority, description.                                                                   |
-| `/jobs/:id`              | One job: details, the actions the API allows, the history, and once done the photos, the signature, the PDF report and whether it was emailed. |
-| `/customers`             | Search, add, change and delete customers. When an address is not found on the map, the dispatcher clicks the point instead.                    |
-| `/use-the-app`           | Where a technician who signs in here lands: their work is in the Android app.                                                                  |
+| Page                     | What it does                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/login`                 | Sign in. Development builds offer the demo dispatcher and technician.                                                                                                                                                                                                                                                   |
+| `/board`                 | The day's jobs by status, with the technicians above. Drop a job on a technician to assign it, on the New column to take it back. Day by day.                                                                                                                                                                           |
+| `/map`                   | The day's jobs as pins coloured by status, and the technicians on shift as markers that move live. A position over 2 minutes old fades. Day by day, as on the board (both show the same day). A click on a pin shows its job in a card over the map, with a link to its page (whose back link then returns to the map). |
+| `/jobs/new`, `/:id/edit` | Create or change a job: customer, title, time window, priority, description. The chosen customer is shown beside the form (address, phone, email, map), so a namesake is not picked by mistake; the list searches names, addresses, phones and emails.                                                                  |
+| `/jobs/:id`              | One job: details, the actions the API allows, the history, and once done the photos, the signature, the PDF report and whether it was emailed.                                                                                                                                                                          |
+| `/customers`             | Search, add, change and delete customers. A customer is put on the map by looking the address up or by setting the point on the map (when the address is not found, or is found in the wrong place); the dialog switches between the two.                                                                               |
+| `/use-the-app`           | Where a technician who signs in here lands: their work is in the Android app.                                                                                                                                                                                                                                           |
 
 Everything updates live, with no refresh: a job a technician starts moves on the board, a reassignment shows at once on every open dashboard, and the map follows the technicians.
 

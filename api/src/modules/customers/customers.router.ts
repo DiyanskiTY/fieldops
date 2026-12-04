@@ -40,7 +40,9 @@ export const CustomerUpdate = z
   .superRefine(bothOrNeither)
   .refine((value) => Object.keys(value).length > 0, { error: 'must contain at least one field' })
   .meta({
-    description: `At least one field. A changed address is looked up again. ${COORDINATES_NOTE}`,
+    description:
+      'At least one field. A changed address is looked up again, and so is an address sent ' +
+      `without lat and lng for a customer whose point was set on the map. ${COORDINATES_NOTE}`,
     minProperties: 1,
   });
 

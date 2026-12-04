@@ -71,6 +71,7 @@ export function customer(overrides: Partial<Customer> = {}): Customer {
     address: 'bul. Ruski 7, Stara Zagora',
     lat: 42.4246,
     lng: 25.6306,
+    locatedBy: 'address',
     createdAt: '2026-03-01T09:00:00.000Z',
     updatedAt: '2026-03-01T09:00:00.000Z',
     ...overrides,

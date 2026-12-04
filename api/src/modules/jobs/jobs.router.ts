@@ -4,6 +4,7 @@ import { JOB_PRIORITIES, JOB_STATUSES, type JobAction } from '../../db/types.js'
 import {
   csvOf,
   dateTime,
+  degrees,
   opId,
   optionalText,
   positiveInt,
@@ -22,7 +23,7 @@ import {
 import type { Reports } from '../reports/reports.js';
 import type { Jobs } from './jobs.js';
 
-export const JOB_LIMITS = { title: 160, description: 4000, note: 500 } as const;
+export const JOB_LIMITS = { title: 160, description: 4000, siteAddress: 255, note: 500 } as const;
 
 const jobFields = {
   customerId: positiveInt(),
@@ -36,20 +37,61 @@ const jobFields = {
     .meta({ description: 'Default: normal.' }),
 };
 
+/** Where the work is, when that is not at the customer's address. */
+const siteFields = {
+  siteAddress: text(JOB_LIMITS.siteAddress).nullable().optional().meta({
+    description:
+      "Where the work is, when it is not at the customer's address. Null (or left out of a new job): at the customer's address, which the job then follows. Looked up on the map unless siteLat and siteLng are sent.",
+  }),
+  siteLat: degrees(90).optional(),
+  siteLng: degrees(180).optional(),
+};
+
+/** siteLat and siteLng come together, and only with the siteAddress they place. */
+function sitePoint(
+  value: { siteAddress?: string | null; siteLat?: number; siteLng?: number },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.siteLat !== undefined && value.siteLng === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['siteLng'], message: 'is required with siteLat' });
+  }
+  if (value.siteLng !== undefined && value.siteLat === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['siteLat'], message: 'is required with siteLng' });
+  }
+  if ((value.siteLat !== undefined || value.siteLng !== undefined) && !value.siteAddress) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['siteAddress'],
+      message: 'is required with siteLat and siteLng',
+    });
+  }
+}
+
+const SITE_NOTE =
+  'Send siteLat and siteLng with siteAddress for a point set on the map, or neither: then siteAddress is looked up.';
+
 const expectedUpdatedAt = dateTime().optional().meta({
   description:
     "The job's updatedAt as the client last saw it; a newer one on the server gives 409 STALE_JOB.",
 });
 
-export const JobCreate = z.strictObject(jobFields);
+export const JobCreate = z
+  .strictObject({ ...jobFields, ...siteFields })
+  .superRefine(sitePoint)
+  .meta({ description: SITE_NOTE });
 
 export const JobUpdate = z
-  .strictObject({ ...jobFields, expectedUpdatedAt })
+  .strictObject({ ...jobFields, ...siteFields, expectedUpdatedAt })
   .partial()
+  .superRefine(sitePoint)
   .refine((value) => Object.keys(value).some((key) => key !== 'expectedUpdatedAt'), {
     error: 'must contain a field to change',
   })
-  .meta({ description: 'At least one field to change, besides expectedUpdatedAt.' });
+  .meta({
+    description:
+      "At least one field to change, besides expectedUpdatedAt. siteAddress null moves the job back to the customer's address; a changed siteAddress is looked up again, and so is one sent without siteLat and siteLng for a job whose point was set on the map. " +
+      SITE_NOTE,
+  });
 
 /** Completing a job needs the customer's signature, so it has its own endpoint (week 2). */
 const OTHER_ACTIONS = ['unassign', 'start', 'arrive', 'cancel'] as const satisfies readonly Exclude<

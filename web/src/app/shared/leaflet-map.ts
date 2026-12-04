@@ -4,6 +4,7 @@ import {
   type LatLngExpression,
   type Layer,
   type Map as LeafletMap,
+  type MapOptions,
 } from 'leaflet';
 
 /*
@@ -24,8 +25,9 @@ export function createMap(
   element: HTMLElement,
   center = DEFAULT_CENTER,
   zoom = DEFAULT_ZOOM,
+  options: MapOptions = {},
 ): LeafletMap {
-  const map = leafletMap(element, { center, zoom });
+  const map = leafletMap(element, { ...options, center, zoom });
   tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, maxZoom: 19 }).addTo(map);
   return map;
 }

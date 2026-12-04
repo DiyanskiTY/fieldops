@@ -97,11 +97,13 @@ function createApiRouter(deps: AppDeps): Router {
   const files = createFileStore(config.uploadDir);
   const links = fileLinksFor(config);
   const views = createJobViews({ db, links });
+  const geocoder = deps.geocoder ?? createGeocoder(config.geocoder);
   const jobs = createJobs({
     db,
     logger,
     views,
     files,
+    geocoder,
     listeners: [
       createPushDelivery({
         db,
@@ -135,10 +137,7 @@ function createApiRouter(deps: AppDeps): Router {
   api.use(createDevicesRouter({ db }));
   api.use(
     createCustomersRouter({
-      customers: createCustomers({
-        db,
-        geocoder: deps.geocoder ?? createGeocoder(config.geocoder),
-      }),
+      customers: createCustomers({ db, geocoder }),
     }),
   );
   api.use(createJobsRouter({ jobs, reports }));

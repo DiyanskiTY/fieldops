@@ -1,4 +1,5 @@
 import {
+  LOCATED_BY,
   JOB_ACTIONS,
   JOB_EVENT_KINDS,
   JOB_PRIORITIES,
@@ -54,10 +55,30 @@ const jobSummaryProperties = {
     id,
     name: { type: 'string' },
     phone: nullable({ type: 'string' }),
-    address: { type: 'string' },
-    lat: { type: 'number' },
-    lng: { type: 'number' },
+    address: {
+      type: 'string',
+      description: "The customer's own address; the work is at site.address.",
+    },
   }),
+  site: {
+    ...object({
+      address: { type: 'string' },
+      lat: { type: 'number' },
+      lng: { type: 'number' },
+      locatedBy: {
+        type: 'string',
+        enum: LOCATED_BY,
+        description:
+          'address: lat and lng are where the address was found; map: a point set on the map.',
+      },
+      atCustomerAddress: {
+        type: 'boolean',
+        description:
+          "True when the job is at the customer's address, and follows it when it changes.",
+      },
+    }),
+    description: "Where the work is: the customer's address, or one the job has of its own.",
+  },
   technician: nullable(named),
   createdAt: dateTime,
   updatedAt: {
@@ -145,6 +166,12 @@ export const schemas: Record<string, JsonSchema> = {
     address: string,
     lat: number,
     lng: number,
+    locatedBy: {
+      type: 'string',
+      enum: LOCATED_BY,
+      description:
+        'address: lat and lng are where the address was found; map: a point set on the map.',
+    },
     createdAt: dateTime,
     updatedAt: dateTime,
   }),
