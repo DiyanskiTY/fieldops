@@ -10,3 +10,5 @@ Decisions that shape FieldOps and should not be reopened without a good reason. 
 - [0006: Job files are served through signed links](0006-job-files-behind-signed-links.md)
 - [0007: The report is made after the completion is committed](0007-report-after-the-completion-commits.md)
 - [0008: The dashboard's day lives in one store that never goes backwards](0008-dashboard-day-in-one-store.md)
+- [0009: The app's changes go through one outbox](0009-app-changes-go-through-one-outbox.md)
+- [0010: The app checks its copies against the API's contracts](0010-app-checks-its-copies-against-the-api.md)

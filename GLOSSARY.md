@@ -54,6 +54,14 @@ The words FieldOps uses in code, API and docs. One meaning each; when a word cha
 
 **Stale position**: a technician's position that is more than 2 minutes old: the map shows it faded. After 10 minutes neither the API nor the map shows it.
 
+**My jobs**: the app's list of a technician's jobs: their outstanding jobs, today's jobs (finished ones too), and the next 7 days **coming up**, a section per day. Days run from local midnight on the phone.
+
+**Pending change**: a change the technician made in the app that the API does not have yet ("Waiting to send"). The app shows it at once and keeps it in the outbox until it is sent.
+
+**Notice**: what the app shows when the API refused a pending change, usually because the dispatcher changed the job first: what was not applied, why, and which later changes to the job were dropped with it. It stays until the technician dismisses it.
+
+**Work notes**: the technician's notes on the work done, for the report. The app keeps them as a draft on the phone while the job is in progress and sends them with the completion.
+
 ## Code design
 
 These follow the vocabulary of the `codebase-design` approach.
@@ -62,10 +70,16 @@ These follow the vocabulary of the `codebase-design` approach.
 
 **Interface**: everything a caller must know to use a module: types, rules, error modes. For the API's flows the interface is HTTP plus `api/openapi.json`, and the integration tests use exactly that.
 
-**Seam / port**: a place where an implementation can be swapped. FieldOps has one only where two implementations really exist: `Geocoder` (Nominatim, or a fake in tests), `Mailer` (SMTP, off, or a recording fake), `PushSender` (FCM, off, or a recording fake) and `LiveUpdates` (the Socket.IO hub, or nothing). In the dashboard: `LiveConnection` (Socket.IO, or a fake in the specs).
+**Seam / port**: a place where an implementation can be swapped. FieldOps has one only where two implementations really exist: `Geocoder` (Nominatim, or a fake in tests), `Mailer` (SMTP, off, or a recording fake), `PushSender` (FCM, off, or a recording fake) and `LiveUpdates` (the Socket.IO hub, or nothing). In the dashboard: `LiveConnection` (Socket.IO, or a fake in the specs). In the app: `FieldOpsApi` (Retrofit, or an in-memory fake with the API's rules), `PushTokens` (FCM, or off when the build has no Firebase project) and `TokenHolder` (the session, or a fake).
 
 **DispatchStore**: the dashboard's module that holds the day: its jobs, and the technicians with their shifts and positions. It merges loads, answers and live events so that nothing older replaces anything newer; what arrives while a load is on its way is applied again on top of the load (ADR 8).
 
 **Job change listener**: told about every job change once it is committed (push notifications, live updates). A listener that fails is logged and never undoes the change.
 
 **Request schema**: the zod schema of one request body or query string (for example `JobCreate`). It validates the request, documents it in `openapi.json` and types it in the handler, so the three cannot drift (ADR 5).
+
+**Outbox**: the app's queue of pending changes (Room table `outbox`), sent oldest first by one sender, each with its `opId` (ADR 9).
+
+**JobRepository**: the app's module that holds the technician's jobs: what the API last sent, with the pending changes on top. Every change goes through it; a load never replaces a job with pending changes or with an older copy (ADR 9).
+
+**TechnicianFlow**: the app's copy of the technician's part of the workflow, used only to show a pending change. Its tests check it against `api/workflow.json` (ADR 10).

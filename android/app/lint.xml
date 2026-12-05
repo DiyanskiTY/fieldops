@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- Kotlin 2.5 waits until Hilt can read its metadata; Gradle stays on the version AGP 9.5 was
+         tested with. Versions are reviewed by hand (gradle/libs.versions.toml), not by lint. -->
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="GradleDependency">
+        <ignore regexp="org.jetbrains.kotlin" />
+    </issue>
+    <!-- Targets Android 16 (36) until the app is tested against Android 17's behaviour changes. -->
+    <issue id="OldTargetApi" severity="ignore" />
+</lint>

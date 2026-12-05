@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A map pin inside the adaptive icon's 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,32C44.6,32 37,39.6 37,49C37,61.75 54,78 54,78C54,78 71,61.75 71,49C71,39.6 63.4,32 54,32ZM54,55A6,6 0,1 1,54 43A6,6 0,1 1,54 55Z" />
+</vector>

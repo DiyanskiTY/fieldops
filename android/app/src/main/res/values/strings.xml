@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FieldOps</string>
+
+    <!-- Shared -->
+    <string name="error_offline">Can\'t reach FieldOps. Check the connection and try again.</string>
+    <string name="error_failed">Something went wrong: %1$s</string>
+    <string name="back">Back</string>
+    <string name="refresh">Refresh</string>
+    <string name="cancel">Cancel</string>
+    <string name="dismiss">OK</string>
+    <string name="pending">Waiting to send</string>
+
+    <string name="status_new">New</string>
+    <string name="status_assigned">Assigned</string>
+    <string name="status_en_route">On the way</string>
+    <string name="status_in_progress">In progress</string>
+    <string name="status_done">Done</string>
+    <string name="status_cancelled">Cancelled</string>
+
+    <string name="priority_high">High</string>
+    <string name="priority_urgent">Urgent</string>
+
+    <!-- Login -->
+    <string name="login_subtitle">Technician app</string>
+    <string name="login_email">Email</string>
+    <string name="login_password">Password</string>
+    <string name="login_sign_in">Sign in</string>
+    <string name="login_demo">Demo technicians (debug build)</string>
+    <string name="login_expired">Your session has expired. Sign in again: changes not sent yet are kept.</string>
+    <string name="login_error_credentials">Wrong email or password.</string>
+    <string name="login_error_dispatcher">This app is for technicians. Dispatchers use the dashboard.</string>
+    <string name="login_error_too_many">Too many attempts. Wait a minute and try again.</string>
+
+    <!-- Today -->
+    <string name="today_title">My jobs</string>
+    <string name="today_outstanding">From earlier days</string>
+    <string name="today_section">Today · %1$s</string>
+    <string name="today_none">No jobs today.</string>
+    <string name="today_tomorrow">Tomorrow · %1$s</string>
+    <string name="today_empty">No jobs for today or the next 7 days. Pull down to check again.</string>
+    <string name="today_offline">Offline: showing the jobs saved on this phone.</string>
+    <string name="today_taken_back">The dispatcher took a job back.</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_title">Sign out?</string>
+    <string name="sign_out_safe">Your jobs will be loaded again when you sign in.</string>
+    <plurals name="sign_out_unsent">
+        <item quantity="one">%d job has changes that are not sent yet. Signing out loses them.</item>
+        <item quantity="other">%d jobs have changes that are not sent yet. Signing out loses them.</item>
+    </plurals>
+
+    <!-- Notices: changes the API refused -->
+    <string name="notice_title">%1$s on “%2$s” was not applied</string>
+    <string name="change_start">Your start</string>
+    <string name="change_arrive">Your arrival</string>
+    <string name="change_photo">A photo</string>
+    <string name="change_complete">Your completion</string>
+    <string name="notice_changed">The dispatcher changed this job first. It now shows their version.</string>
+    <string name="notice_not_yours">This job is no longer yours.</string>
+    <string name="notice_refused">FieldOps refused it: %1$s</string>
+    <plurals name="notice_also_dropped">
+        <item quantity="one">%d later change to this job was dropped with it.</item>
+        <item quantity="other">%d later changes to this job were dropped with it.</item>
+    </plurals>
+
+    <!-- Job -->
+    <string name="job_title">Job</string>
+    <string name="job_start">Start · open navigation</string>
+    <string name="job_arrive">I\'ve arrived</string>
+    <string name="job_complete">Complete job</string>
+    <string name="job_navigate">Navigate</string>
+    <string name="job_site">Work address</string>
+    <string name="job_customer">Customer</string>
+    <string name="job_call">Call</string>
+    <string name="job_details">Details</string>
+    <string name="job_notes">Work notes for the report</string>
+    <string name="job_photos">Photos</string>
+    <string name="job_add_photo">Add photo</string>
+    <string name="job_photo_waiting">Not sent yet</string>
+    <string name="job_report">Report</string>
+    <string name="job_report_signed">Signed by %1$s, %2$s</string>
+    <string name="job_report_emailed">Emailed to the customer, %1$s</string>
+    <string name="job_report_email_error">Not emailed: %1$s. The dispatcher can send it again.</string>
+    <string name="job_report_preparing">The report is being made and emailed to the customer.</string>
+    <string name="job_report_open">Open the report (PDF)</string>
+    <string name="job_report_waiting">The completion is saved on the phone and goes when you\'re online.</string>
+    <string name="job_history">History</string>
+    <string name="job_missing">This job is no longer yours, or it was removed.</string>
+    <string name="job_queued">Saved on the phone. It goes when you\'re online.</string>
+    <string name="job_offline">Offline: showing the copy saved on this phone.</string>
+    <string name="no_maps_app">There is no maps app on this phone.</string>
+    <string name="no_dialer">This phone cannot make calls.</string>
+    <string name="no_viewer">There is no app on this phone that opens this.</string>
+
+    <string name="event_create">Created</string>
+    <string name="event_assign">Assigned</string>
+    <string name="event_unassign">Taken back</string>
+    <string name="event_start">On the way</string>
+    <string name="event_arrive">Arrived</string>
+    <string name="event_complete">Completed</string>
+    <string name="event_cancel">Cancelled</string>
+    <string name="event_by">%1$s · %2$s</string>
+
+    <!-- Complete -->
+    <string name="complete_title">Complete job</string>
+    <string name="complete_signer">Signed by</string>
+    <string name="complete_signer_hint">The customer or their representative</string>
+    <plurals name="complete_signer_too_long">
+        <item quantity="one">At most %d character.</item>
+        <item quantity="other">At most %d characters.</item>
+    </plurals>
+    <string name="complete_signature">Customer\'s signature</string>
+    <string name="complete_sign_here">Sign here</string>
+    <string name="complete_clear">Clear</string>
+    <string name="complete_submit">Complete job</string>
+    <string name="complete_not_allowed">This job can\'t be completed now. Go back to see its status.</string>
+
+    <!-- Camera -->
+    <string name="camera_title">Add photo</string>
+    <string name="camera_permission">FieldOps needs the camera to take photos of the work.</string>
+    <string name="camera_allow">Allow the camera</string>
+    <string name="camera_denied">The camera is off for FieldOps. Turn it on in the phone\'s settings.</string>
+    <string name="camera_settings">Open settings</string>
+    <string name="camera_capture">Take photo</string>
+    <string name="camera_failed">The photo could not be saved: %1$s</string>
+
+    <!-- Push -->
+    <string name="push_channel">Jobs</string>
+    <string name="push_channel_description">Jobs you get, lose, or that the dispatcher changes or cancels.</string>
+    <string name="notify_title">Turn on notifications</string>
+    <string name="notify_body">Hear at once when the dispatcher gives you a job, changes one or takes one back.</string>
+    <string name="notify_allow">Turn on</string>
+    <string name="notify_settings">Open settings</string>
+    <string name="notify_later">Not now</string>
+</resources>

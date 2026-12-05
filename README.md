@@ -2,7 +2,7 @@
 
 Field service dispatch for small service companies, such as AC installers, repair teams and internet providers, that still dispatch jobs by phone. A dispatcher creates and assigns jobs on a live web dashboard. Technicians work them from an Android app, offline if they must, and finish with photos and the customer's signature. The customer gets a PDF report by email.
 
-> **Status: in development (week 3 of 5).** The API is done: sign-in with roles, customers with geocoding, jobs and the validated status workflow (week 1), then shifts and positions, live updates, push notifications, photos, and completion with a signed PDF report emailed to the customer (week 2). The dispatcher dashboard is done too: a job board with drag-and-drop assignment, a live map, job details with the report, and customers (week 3). Next come the Android app (week 4), and offline sync and deployment (week 5).
+> **Status: in development (week 4 of 5).** The API is done: sign-in with roles, customers with geocoding, jobs and the validated status workflow (week 1), then shifts and positions, live updates, push notifications, photos, and completion with a signed PDF report emailed to the customer (week 2). The dispatcher dashboard is done too: a job board with drag-and-drop assignment, a live map, job details with the report, and customers (week 3). So is the technician's Android app: their jobs, the status steps, navigation, photos, the customer's signature and push notifications, with changes kept on the phone until they can be sent (week 4). Next come background sync, the shift with location sharing, a simulator and deployment (week 5).
 
 ## How a job moves
 
@@ -36,10 +36,20 @@ See [docs/adr](docs/adr) for why.
 
 - **Shifts and positions.** A technician starts a shift and the app shares their position. Only the last position is kept, in memory, and only during the shift; dispatchers see it on `GET /api/technicians` and live.
 - **Live updates** (Socket.IO). A connection signs in with the login token. Dispatchers hear about every job change, position and shift; a technician hears only about their own jobs, and gets `job.removed` when a job is taken from them. The token is checked again every 5 minutes, so a deactivated account or an expired token is disconnected within 5 minutes.
-- **Push notifications** (Firebase Cloud Messaging). A technician is told when they get a job, lose it, or a dispatcher changes or cancels it; nobody is told about their own actions. Phones FCM no longer knows are forgotten. Push is off until `FIREBASE_SERVICE_ACCOUNT_FILE` is set (week 4).
+- **Push notifications** (Firebase Cloud Messaging). A technician is told when they get a job, lose it, or a dispatcher changes or cancels it; nobody is told about their own actions. Phones FCM no longer knows are forgotten. Push is off until `FIREBASE_SERVICE_ACCOUNT_FILE` is set, and the app needs the Firebase project's `google-services.json` (see [android/README.md](android/README.md)).
 - **Photos.** Only the technician on a job in progress adds them. Each is stored once even if the upload is retried (the app's `clientId`), turned upright, shrunk to 1600 px and re-encoded without metadata, so no GPS position or camera details are kept.
 - **Completing a job.** The technician sends the customer's signature with the completion. The API makes the PDF report (Bulgarian names print correctly) and emails it to the customer. If the email fails, the job is still done, the report says why, and a dispatcher can send it again. Reports an interrupted API left unfinished are finished when it starts.
 - **Files.** Photos, signatures and PDFs are served through signed links that expire (`/api/files/...?exp&sig`), never public URLs, so `<img>` tags work without a login token.
+
+## Technician app
+
+The Android app (Kotlin, Jetpack Compose) is where technicians work their jobs. See [android/README.md](android/README.md).
+
+- **My jobs.** Today's jobs, the open jobs left from earlier days, and the next 7 days, each with its time window, customer, address and status.
+- **A job.** The step the technician can take now (Start, I've arrived, Complete job) comes from the API's `allowedActions`. Start also opens the phone's maps app at the job's address; the customer's number opens the dialer. While the job is in progress they write work notes and add photos (CameraX). The history and, once done, the report are there too.
+- **Completing.** The customer signs on the screen; the signature goes to the API as a PNG with the notes and the signer's name, and the API emails the PDF report.
+- **Offline.** Every change is saved on the phone first (Room) and sent from an ordered outbox, each with its `opId`: the screens show it at once, marked "Waiting to send", and it goes when the API can be reached again. A change the API refuses because the dispatcher changed the job first is dropped and explained on the job ([ADR 9](docs/adr/0009-app-changes-go-through-one-outbox.md)).
+- **Push.** A notification opens the job it is about, or the list when the job was taken back.
 
 ## Stack
 
@@ -52,7 +62,7 @@ See [docs/adr](docs/adr) for why.
 | Live and push       | Socket.IO, Firebase Cloud Messaging (firebase-admin)                                                           |
 | Photos and reports  | sharp, PDFKit with DejaVu Sans, nodemailer (Mailpit in development)                                            |
 | Dashboard           | Angular 21 with signals, PrimeNG 21, Tailwind CSS 4, Leaflet with OpenStreetMap, Angular CDK drag and drop     |
-| Coming next         | Kotlin with Jetpack Compose                                                                                    |
+| Technician app      | Kotlin 2.4, Jetpack Compose (Material 3), Hilt, Room, Retrofit, DataStore, CameraX, Coil, Firebase Messaging   |
 
 ## Quick start (Windows PowerShell)
 
@@ -79,6 +89,8 @@ npm start
 ```
 
 It runs at http://localhost:4500; in development, the sign-in page has buttons for the demo accounts. See [web/README.md](web/README.md).
+
+And the technician app: open `android/` in Android Studio and run it on an emulator. It reaches the API on this PC at `http://10.0.2.2:3200`, and its debug build has buttons for the demo technicians. See [android/README.md](android/README.md) for a phone on Wi-Fi and for push.
 
 Demo accounts, all with the password `demo1234`:
 
@@ -110,6 +122,8 @@ npm test                  # unit tests: workflow, push rules, images, PDF, file 
 npm run test:integration  # the HTTP API and Socket.IO against MariaDB (a separate fieldops_test database) and Mailpit
 cd ../web
 npm test                  # the dashboard: its store, board, job detail, forms, customer dialog, sign-in, map
+cd ../android
+./gradlew testDebugUnitTest  # the app: its job storage and outbox, the API contract, screens, signature, push routing
 ```
 
 The modules were built test-first: each module's interface came first, then its tests (seen failing), then the implementation. The integration tests use only the HTTP API and Socket.IO, and every response they get must match `api/openapi.json`. The concurrency tests hold the job's row lock while two requests start, so they really overlap. Email and push go to recording fakes, except one test that sends a real email through Mailpit. No test can reach a host other than this machine, the test database and Mailpit.
@@ -150,7 +164,7 @@ api/                 REST API (Express + TypeScript)
   openapi.json       the API contract (generated, committed; npm run contracts:export)
   workflow.json      the job workflow (generated, committed), for the Android app's tests
 web/                 dispatcher dashboard (Angular)
-android/             technician app (weeks 4 and 5)
+android/             technician app (Kotlin, Jetpack Compose)
 docs/adr/            architecture decisions
 GLOSSARY.md          the words the code uses
 ```

@@ -1,0 +1,46 @@
+{
+  "id": 7,
+  "title": "Boiler annual service",
+  "description": "Gas boiler in the basement.",
+  "status": "in_progress",
+  "priority": "high",
+  "windowStart": "2026-12-04T07:00:00.000Z",
+  "windowEnd": "2026-12-04T09:00:00.000Z",
+  "customer": {
+    "id": 3,
+    "name": "Хотел Верея",
+    "phone": "+359 42 600 100",
+    "address": "bul. Tsar Simeon Veliki 100, Stara Zagora"
+  },
+  "site": {
+    "address": "bul. Tsar Simeon Veliki 100, Stara Zagora",
+    "lat": 42.4251,
+    "lng": 25.6343,
+    "locatedBy": "address",
+    "atCustomerAddress": true
+  },
+  "technician": { "id": 2, "name": "Georgi Ivanov" },
+  "createdAt": "2026-12-01T10:00:00.000Z",
+  "updatedAt": "2026-12-04T07:31:12.345Z",
+  "allowedActions": ["complete"],
+  "events": [
+    {
+      "id": 31,
+      "kind": "arrive",
+      "fromStatus": "en_route",
+      "toStatus": "in_progress",
+      "user": { "id": 2, "name": "Georgi Ivanov" },
+      "technician": { "id": 2, "name": "Georgi Ivanov" },
+      "note": null,
+      "createdAt": "2026-12-04T07:31:12.345Z"
+    }
+  ],
+  "photos": [
+    {
+      "id": 5,
+      "url": "/api/files/photos/7/5.jpg?exp=1796000000&sig=abc",
+      "takenAt": "2026-12-04T07:40:00.000Z"
+    }
+  ],
+  "report": null
+}
