@@ -1,6 +1,7 @@
 import { createApp, createAuthentication } from './app.js';
 import { loadConfig, type Config } from './config.js';
 import { createDb } from './db/knex.js';
+import { claimUploadDir } from './modules/files/file-store.js';
 import { withTimeout } from './lib/with-timeout.js';
 import { createLogger } from './logger.js';
 import { createSocketHub } from './modules/realtime/socket-hub.js';
@@ -12,6 +13,8 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 let config: Config;
 try {
   config = loadConfig();
+  // Never serve (or write among) another database's files.
+  claimUploadDir(config.uploadDir, config.db.database);
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
   process.exit(1);

@@ -38,6 +38,8 @@ The words FieldOps uses in code, API and docs. One meaning each; when a word cha
 
 **Signed link**: the URL of a job file (photo, signature, report PDF) that works without a login token until it expires, about an hour (ADR 6). The API returns fresh ones with every job.
 
+**Upload folder** (`UPLOAD_DIR`): where the API keeps the job files (photos, signatures, report PDFs). Each database has its own: a `.database` file names its owner, and the API and the demo seed refuse a folder another database claimed.
+
 **Device**: a phone that gets a user's push notifications, known by its FCM registration token. It belongs to whoever signed in on it last.
 
 **Push notification**: a message on a technician's phone when they get a job, lose it, or a dispatcher changes or cancels it (`job.assigned`, `job.removed`, `job.changed`, `job.cancelled`). A change names what changed: time, address, customer, details or priority. Sent by FCM, and to an app that is open as a live update too.

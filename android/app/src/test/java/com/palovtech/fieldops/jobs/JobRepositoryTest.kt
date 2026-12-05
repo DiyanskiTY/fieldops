@@ -17,9 +17,14 @@ import com.palovtech.fieldops.core.db.NoticeReason
 import com.palovtech.fieldops.support.FakeFieldOpsApi
 import com.palovtech.fieldops.support.TestClock
 import com.palovtech.fieldops.support.sampleJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** JobRepository through its interface: in-memory Room, a fake API, 4 Dec 2026 10:00 in Stara Zagora. */
 @RunWith(RobolectricTestRunner::class)
@@ -173,6 +179,27 @@ class JobRepositoryTest {
             assertEquals(JobStatus.EN_ROUTE, screen(1).status)
             assertEquals(0, screen(1).pendingChanges)
             assertTrue(repo.observeNotices().first().isEmpty())
+        }
+
+    @Test
+    fun `while a photo is sent, the job screen shows it once at every moment`() =
+        runTest {
+            serve(sampleJob(1, JobStatus.IN_PROGRESS))
+            repo.refresh(1)
+            // Room tells its observers on its own threads.
+            val seen = CopyOnWriteArrayList<List<JobPhoto>>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                repo.observeJob(1).collect { seen += it?.photos.orEmpty() }
+            }
+
+            repo.submit(1, JobChange.AddPhoto(capture(), clock.instant()))
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { while (seen.last().singleOrNull() !is JobPhoto.Sent) delay(10) }
+            }
+
+            // Sending writes the job and empties its queue in one transaction: no screen sees half of it.
+            val sinceAdded = seen.dropWhile { it.isEmpty() }
+            assertTrue("the photo, once in each screen: $sinceAdded", sinceAdded.all { it.size == 1 })
         }
 
     @Test

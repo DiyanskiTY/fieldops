@@ -8,7 +8,7 @@ Technicians work in basements and on roofs: the connection comes and goes. A cha
 
 ## Decision
 
-- Room is the app's copy of the technician's jobs, and the screens show only what Room holds. A job is stored as the API last sent it.
+- Room is the app's copy of the technician's jobs, and the screens show only what Room holds. A job is stored as the API last sent it. The screens read a job together with its queued changes, notes and notices in one transaction (`StoredJob`), so a change written in one (a sent photo joins the job and leaves the queue) is never seen half done: reading them apart showed the photo twice, or not at all, for a moment.
 - Every change goes into one outbox table, in the order it was made, with an `opId` made when it is queued (a photo's `clientId`). Its files (the photo, the signature PNG) are moved into the app's own folder with it. The screens lay the queued changes over the stored job, with the app's copy of the workflow (ADR 10), and mark the job "Waiting to send".
 - The outbox is sent oldest first, one change at a time, by one sender behind a lock that a load also takes. Each change goes with the `updatedAt` of the job as the API last answered, so a chain of the technician's own changes never conflicts with itself, while a change the dispatcher made in between does (ADR 3).
 - An answer becomes the job's copy and removes the change. No answer (offline), a 401, a 429 or a 5xx stops the sending; the change stays and goes next time with the same `opId`, which is safe because the API applies an op once. After a 429 or a 5xx a refresh still loads the jobs (the load leaves the waiting change's job alone), so one change the API keeps failing never freezes the list.

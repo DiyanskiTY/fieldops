@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -6,7 +7,7 @@ import path from 'node:path';
  * The job files on disk, under UPLOAD_DIR: <kind>/<jobId>/<uuid>.<ext>. Names are made here,
  * never taken from a request, so a stored path can always be trusted; a path read back from
  * a URL is checked against the same pattern before it touches the disk. file-links.ts signs
- * links to these files.
+ * links to these files. Each database has its own UPLOAD_DIR (claimUploadDir).
  */
 
 export const FILE_KINDS = ['photos', 'signatures', 'reports'] as const;
@@ -63,6 +64,37 @@ export function fileRefFromStoredPath(stored: string): FileRef {
   const file = rest.length === 0 ? fileRefOf(kind, jobId, name) : null;
   if (!file) throw new Error(`Not a stored file path: ${stored}`);
   return file;
+}
+
+/** In an upload folder: the name of the database whose files it holds. Never served (not a FileKind). */
+const OWNER_FILE = '.database';
+
+/**
+ * Makes the upload folder hold the files of `database`: a folder no database has claimed yet
+ * becomes its own, and one another database claimed is refused. Two databases sharing a folder
+ * would serve each other's files, and loading the demo data into one would delete the other's.
+ */
+export function claimUploadDir(uploadDir: string, database: string): void {
+  mkdirSync(uploadDir, { recursive: true });
+  const ownerFile = path.join(uploadDir, OWNER_FILE);
+  let owner: string;
+  try {
+    owner = readFileSync(ownerFile, 'utf8').trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    writeFileSync(
+      ownerFile,
+      `${database}
+`,
+    );
+    return;
+  }
+  if (owner !== database) {
+    throw new Error(
+      `UPLOAD_DIR ${uploadDir} holds the files of database ${owner}, not ${database}: ` +
+        'give each database its own UPLOAD_DIR',
+    );
+  }
 }
 
 export interface FileStore {

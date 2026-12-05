@@ -78,7 +78,12 @@ export async function startApiFixture(overrides: Partial<AppDeps> = {}): Promise
   const db = createDb(config);
   try {
     await db.migrate.latest(migratorConfig);
-    await runDemoSeed(db, { demoPassword: DEMO_PASSWORD, now: SEED_NOW, uploadDir });
+    await runDemoSeed(db, {
+      demoPassword: DEMO_PASSWORD,
+      now: SEED_NOW,
+      uploadDir,
+      database: config.db.database,
+    });
   } catch (error) {
     await db.destroy();
     await rm(uploadDir, { recursive: true, force: true });

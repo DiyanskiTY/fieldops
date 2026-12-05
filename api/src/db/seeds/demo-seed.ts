@@ -4,6 +4,7 @@ import type { Knex } from 'knex';
 import sharp from 'sharp';
 import { insertedId } from '../../lib/db-errors.js';
 import {
+  claimUploadDir,
   createFileStore,
   FILE_KINDS,
   newFileRef,
@@ -49,6 +50,8 @@ export interface DemoSeedOptions {
   demoPassword: string;
   /** Where the job files go; the seed empties its photos, signatures and reports first. */
   uploadDir: string;
+  /** The database being loaded: the upload folder must be its own (claimUploadDir). */
+  database: string;
   /** "Today" for the demo: jobs are placed on the day before, this day and the day after. */
   now?: Date;
 }
@@ -86,6 +89,8 @@ const emailFor = (name: string) =>
  */
 export async function runDemoSeed(db: Knex, options: DemoSeedOptions): Promise<DemoSeedSummary> {
   const passwordHash = await hashPassword(options.demoPassword);
+  // Before anything is emptied: the folder may hold another database's files.
+  claimUploadDir(options.uploadDir, options.database);
   const files = createFileStore(options.uploadDir);
   await Promise.all(
     FILE_KINDS.map((kind) =>

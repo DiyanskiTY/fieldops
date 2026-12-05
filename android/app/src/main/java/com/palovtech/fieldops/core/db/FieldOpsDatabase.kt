@@ -4,12 +4,15 @@ package com.palovtech.fieldops.core.db
 
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Relation
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Upsert
@@ -107,6 +110,22 @@ data class NotesEntity(
     val text: String,
 )
 
+/**
+ * A job with what the phone keeps beside it, read in one transaction: a change written in one
+ * (a sent photo joins the job and leaves the queue) is seen whole or not at all.
+ */
+data class StoredJob(
+    @Embedded val job: JobEntity,
+    @Relation(parentColumn = "id", entityColumn = "jobId") private val outbox: List<OutboxEntity>,
+    @Relation(parentColumn = "id", entityColumn = "jobId") val notes: NotesEntity?,
+    @Relation(parentColumn = "id", entityColumn = "jobId") private val noticeRows: List<NoticeEntity>,
+) {
+    /** The job's queued changes, oldest first. */
+    val queued: List<OutboxEntity> get() = outbox.sortedBy { it.seq }
+
+    val notices: List<NoticeEntity> get() = noticeRows.sortedBy { it.id }
+}
+
 enum class ChangeKind { START, ARRIVE, PHOTO, COMPLETE }
 
 enum class NoticeReason {
@@ -161,11 +180,13 @@ class Converters {
 
 @Dao
 interface JobDao {
+    @Transaction
     @Query("SELECT * FROM jobs")
-    fun observeJobs(): Flow<List<JobEntity>>
+    fun observeJobs(): Flow<List<StoredJob>>
 
+    @Transaction
     @Query("SELECT * FROM jobs WHERE id = :id")
-    fun observeJob(id: Long): Flow<JobEntity?>
+    fun observeJob(id: Long): Flow<StoredJob?>
 
     @Query("SELECT * FROM jobs WHERE id = :id")
     suspend fun job(id: Long): JobEntity?
@@ -178,12 +199,6 @@ interface JobDao {
 
     @Query("DELETE FROM jobs WHERE id IN (:ids)")
     suspend fun deleteJobs(ids: Collection<Long>)
-
-    @Query("SELECT * FROM outbox ORDER BY seq")
-    fun observeOutbox(): Flow<List<OutboxEntity>>
-
-    @Query("SELECT * FROM outbox WHERE jobId = :jobId ORDER BY seq")
-    fun observeOutbox(jobId: Long): Flow<List<OutboxEntity>>
 
     @Query("SELECT * FROM outbox ORDER BY seq LIMIT 1")
     suspend fun firstQueued(): OutboxEntity?
@@ -199,9 +214,6 @@ interface JobDao {
 
     @Query("DELETE FROM outbox WHERE seq IN (:seqs)")
     suspend fun dequeue(seqs: Collection<Long>)
-
-    @Query("SELECT text FROM notes WHERE jobId = :jobId")
-    fun observeNotes(jobId: Long): Flow<String?>
 
     @Upsert
     suspend fun saveNotes(notes: NotesEntity)

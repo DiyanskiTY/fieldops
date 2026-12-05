@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,22 +45,16 @@ class JobRepository(
     /** One talk with the API at a time: sending the outbox and loading must not overtake each other. */
     private val lock = Mutex()
 
+    // Each job comes with its queue, notes and notices from one transaction (StoredJob): never half a change.
     fun observeDay(): Flow<TechnicianDay> =
-        combine(dao.observeJobs(), dao.observeOutbox(), dao.observeNotices()) { jobs, queued, notices ->
-            val queuedByJob = queued.groupBy { it.jobId }
-            val noticed = notices.map { it.jobId }.toSet()
-            val cards = jobs.map { it.toCard(queuedByJob[it.id].orEmpty(), it.id in noticed) }
+        dao.observeJobs().map { stored ->
+            val cards = stored.map { it.job.toCard(it.queued, hasNotice = it.notices.isNotEmpty()) }
             planDay(cards, clock.instant(), clock.zone)
         }
 
     fun observeJob(id: Long): Flow<JobScreen?> =
-        combine(dao.observeJob(id), dao.observeOutbox(id), dao.observeNotes(id), dao.observeNotices()) {
-            job,
-            queued,
-            notes,
-            notices,
-            ->
-            job?.toScreen(queued, notes.orEmpty(), notices.filter { it.jobId == id }.map { it.toNotice() }, links)
+        dao.observeJob(id).map { stored ->
+            stored?.run { job.toScreen(queued, notes?.text.orEmpty(), notices.map { it.toNotice() }, links) }
         }
 
     fun observeNotices(): Flow<List<Notice>> = dao.observeNotices().map { notices -> notices.map { it.toNotice() } }
