@@ -13,6 +13,9 @@ import com.palovtech.fieldops.core.auth.LocalData
 import com.palovtech.fieldops.core.auth.Session
 import com.palovtech.fieldops.core.db.FieldOpsDatabase
 import com.palovtech.fieldops.jobs.JobRepository
+import com.palovtech.fieldops.live.LiveConnection
+import com.palovtech.fieldops.live.LiveJobs
+import com.palovtech.fieldops.live.SocketIoConnection
 import com.palovtech.fieldops.push.DeviceRegistration
 import com.palovtech.fieldops.push.FcmPushTokens
 import com.palovtech.fieldops.push.JobNotifications
@@ -32,7 +35,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-/** Work that outlives a screen (a push that refreshes the jobs, storing a rejected token). */
+/** Work that outlives a screen (a push that refreshes the jobs, live updates, storing a rejected token). */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class ApplicationScope
@@ -119,6 +122,19 @@ object AppModule {
         @ApplicationContext context: Context,
         links: FileLinks,
     ): JobRepository = JobRepository(database, api, clock, context.filesDir, links)
+
+    @Provides
+    @Singleton
+    fun liveConnection(client: OkHttpClient): LiveConnection = SocketIoConnection(BuildConfig.API_URL, client)
+
+    @Provides
+    @Singleton
+    fun liveJobs(
+        session: Session,
+        connection: LiveConnection,
+        jobs: JobRepository,
+        notifications: JobNotifications,
+    ): LiveJobs = LiveJobs(session, connection, jobs, notifications)
 
     /** What sign-in and sign-out clear: everything of the technician's on the phone. */
     @Provides

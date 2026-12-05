@@ -74,7 +74,12 @@ export interface JobChange {
   kind: JobEventKind | 'edit';
   /** The technician the job had before the change (differs from job.technician on a reassignment). */
   previousTechnicianId: number | null;
+  /** What an edit changed: the fields sent with another value than the job had. Empty for other kinds. */
+  edited: readonly JobField[];
 }
+
+/** A detail of a job the dispatcher can edit. */
+export type JobField = keyof JobInput;
 /** May be async; a failure is logged and never fails the change, which is already committed. */
 export type JobChangeListener = (change: JobChange) => void | Promise<void>;
 
@@ -159,6 +164,32 @@ const NO_SITE: SiteColumns = {
   site_lng: null,
   site_located_by: null,
 };
+
+/** The fields of an edit that give the job another value; the site's columns when it moved. */
+function editedFields(
+  row: JobRow,
+  input: Partial<JobInput>,
+  site: Partial<SiteColumns>,
+): JobField[] {
+  const changed = (value: unknown, current: unknown) => value !== undefined && value !== current;
+  const moved = (value: Date | undefined, current: Date) =>
+    value !== undefined && value.getTime() !== current.getTime();
+  const fields: [JobField, boolean][] = [
+    ['customerId', changed(input.customerId, row.customer_id)],
+    ['title', changed(input.title, row.title)],
+    ['description', changed(input.description, row.description)],
+    ['windowStart', moved(input.windowStart, row.window_start)],
+    ['windowEnd', moved(input.windowEnd, row.window_end)],
+    ['priority', changed(input.priority, row.priority)],
+    [
+      'siteAddress',
+      (['site_address', 'site_lat', 'site_lng'] as const).some((column) =>
+        changed(site[column], row[column]),
+      ),
+    ],
+  ];
+  return fields.filter(([, isChanged]) => isChanged).map(([field]) => field);
+}
 
 /** Lets a status change write more rows in its transaction (the report of a completion). */
 type AlsoInTransaction = (trx: Knex.Transaction, job: JobRow) => Promise<void>;
@@ -250,10 +281,16 @@ export function createJobs({ db, logger, views, files, geocoder, listeners = [] 
     actor: Actor,
     kind: JobChange['kind'],
     previousTechnicianId: number | null,
+    edited: readonly JobField[] = [],
   ): Promise<JobDetailDto> {
     const job = await views.get(id, actor);
     const { events: _events, photos: _photos, report: _report, ...summary } = job;
-    const change: JobChange = { job: viewAs(summary, DISPATCHER_VIEW), kind, previousTechnicianId };
+    const change: JobChange = {
+      job: viewAs(summary, DISPATCHER_VIEW),
+      kind,
+      previousTechnicianId,
+      edited,
+    };
     for (const listener of listeners) {
       Promise.resolve()
         .then(() => listener(change))
@@ -353,7 +390,7 @@ export function createJobs({ db, logger, views, files, geocoder, listeners = [] 
     async update(id, input, actor, options = {}) {
       requireDispatcher(actor);
       const site = await siteChange(id, input);
-      const previousTechnicianId = await db.transaction(async (trx) => {
+      const { previousTechnicianId, edited } = await db.transaction(async (trx) => {
         const row = await lockJob(trx, id, actor);
         checkNotStale(row, options.expectedUpdatedAt);
         const state = { status: row.status, technicianId: row.technician_id };
@@ -379,9 +416,9 @@ export function createJobs({ db, logger, views, files, geocoder, listeners = [] 
             ...site,
             updated_at: touch(trx),
           });
-        return row.technician_id;
+        return { previousTechnicianId: row.technician_id, edited: editedFields(row, input, site) };
       });
-      return afterChange(id, actor, 'edit', previousTechnicianId);
+      return afterChange(id, actor, 'edit', previousTechnicianId, edited);
     },
 
     act: (id, command, actor, options = {}) => apply(id, command, actor, options),

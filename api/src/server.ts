@@ -23,6 +23,7 @@ const hub = createSocketHub({
   authenticate: createAuthentication(config, db).authenticate,
   logger,
   corsOrigins: config.corsOrigins,
+  timeZone: config.timeZone,
 });
 const reports = createReports({ db, config, logger });
 const app = createApp({ config, db, logger, live: hub, reports });

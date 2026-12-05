@@ -40,9 +40,9 @@ The words FieldOps uses in code, API and docs. One meaning each; when a word cha
 
 **Device**: a phone that gets a user's push notifications, known by its FCM registration token. It belongs to whoever signed in on it last.
 
-**Push notification**: a message on a technician's phone when they get a job, lose it, or a dispatcher changes or cancels it (`job.assigned`, `job.removed`, `job.changed`, `job.cancelled`).
+**Push notification**: a message on a technician's phone when they get a job, lose it, or a dispatcher changes or cancels it (`job.assigned`, `job.removed`, `job.changed`, `job.cancelled`). A change names what changed: time, address, customer, details or priority. Sent by FCM, and to an app that is open as a live update too.
 
-**Live update**: an event sent over Socket.IO the moment something happens: a job changed or removed, a technician moved, a shift started or ended. Dispatchers get all of them; a technician only those about their own jobs.
+**Live update**: an event sent over Socket.IO the moment something happens: a job changed or removed, a technician moved, a shift started or ended. Dispatchers get all of them; a technician only those about their own jobs, and the push notifications meant for them, which the app listens to while it is on screen (ADR 11).
 
 **Position**: a technician's last reported location (latitude, longitude, accuracy), kept in memory during their shift and hidden once it is 10 minutes old (ADR 4).
 
@@ -70,7 +70,7 @@ These follow the vocabulary of the `codebase-design` approach.
 
 **Interface**: everything a caller must know to use a module: types, rules, error modes. For the API's flows the interface is HTTP plus `api/openapi.json`, and the integration tests use exactly that.
 
-**Seam / port**: a place where an implementation can be swapped. FieldOps has one only where two implementations really exist: `Geocoder` (Nominatim, or a fake in tests), `Mailer` (SMTP, off, or a recording fake), `PushSender` (FCM, off, or a recording fake) and `LiveUpdates` (the Socket.IO hub, or nothing). In the dashboard: `LiveConnection` (Socket.IO, or a fake in the specs). In the app: `FieldOpsApi` (Retrofit, or an in-memory fake with the API's rules), `PushTokens` (FCM, or off when the build has no Firebase project) and `TokenHolder` (the session, or a fake).
+**Seam / port**: a place where an implementation can be swapped. FieldOps has one only where two implementations really exist: `Geocoder` (Nominatim, or a fake in tests), `Mailer` (SMTP, off, or a recording fake), `PushSender` (FCM, off, or a recording fake) and `LiveUpdates` (the Socket.IO hub, or nothing). In the dashboard: `LiveConnection` (Socket.IO, or a fake in the specs). In the app: `FieldOpsApi` (Retrofit, or an in-memory fake with the API's rules), `PushTokens` (FCM, or off when the build has no Firebase project), `TokenHolder` (the session, or a fake) and `LiveConnection` (Socket.IO, or a fake).
 
 **DispatchStore**: the dashboard's module that holds the day: its jobs, and the technicians with their shifts and positions. It merges loads, answers and live events so that nothing older replaces anything newer; what arrives while a load is on its way is applied again on top of the load (ADR 8).
 

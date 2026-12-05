@@ -1,6 +1,7 @@
 package com.palovtech.fieldops.push
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -16,7 +17,9 @@ import com.palovtech.fieldops.R
 
 /**
  * The "jobs" notification channel (the API sends channelId "jobs") and the notifications the app
- * shows itself: FCM shows them only while the app is in the background.
+ * shows itself while it is open: a push (FCM shows one only while the app is in the background),
+ * and the same message over the live connection (LiveJobs). One notification per job, showing its
+ * latest news.
  */
 class JobNotifications(
     private val context: Context,
@@ -47,6 +50,9 @@ class JobNotifications(
                 .putExtra(PushRouting.JOB_ID, jobId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val id = jobId?.toIntOrNull() ?: 0
+        val tray = NotificationManagerCompat.from(context)
+        // While the app is open, push and the live connection both bring each message: it rings once.
+        if (tray.activeNotifications.any { it.id == id && it.tag == null && it.notification.says(title, body) }) return
         val notification =
             NotificationCompat
                 .Builder(context, CHANNEL_ID)
@@ -64,7 +70,7 @@ class JobNotifications(
                     ),
                 ).build()
         try {
-            NotificationManagerCompat.from(context).notify(id, notification)
+            tray.notify(id, notification)
         } catch (_: SecurityException) {
             // The permission was taken back between the check and now: nothing to show.
         }
@@ -75,6 +81,12 @@ class JobNotifications(
         const val CHANNEL_ID = "jobs"
     }
 }
+
+private fun Notification.says(
+    title: String,
+    body: String,
+) = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == title &&
+    extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() == body
 
 /** Whether the app may show notifications (Android 13+ asks the technician first). */
 fun notificationsAllowed(context: Context): Boolean =

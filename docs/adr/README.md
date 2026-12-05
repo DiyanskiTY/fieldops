@@ -12,3 +12,4 @@ Decisions that shape FieldOps and should not be reopened without a good reason. 
 - [0008: The dashboard's day lives in one store that never goes backwards](0008-dashboard-day-in-one-store.md)
 - [0009: The app's changes go through one outbox](0009-app-changes-go-through-one-outbox.md)
 - [0010: The app checks its copies against the API's contracts](0010-app-checks-its-copies-against-the-api.md)
+- [0011: The app listens to live updates while it is open](0011-app-listens-to-live-updates-while-open.md)

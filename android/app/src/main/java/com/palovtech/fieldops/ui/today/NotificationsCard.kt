@@ -29,17 +29,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.palovtech.fieldops.BuildConfig
 import com.palovtech.fieldops.R
 import com.palovtech.fieldops.push.notificationsAllowed
 
 /**
  * Android 13+ asks before an app may show notifications. Shown at the top of the list until the
- * technician turns them on or says not now (this time). Not shown in a build without push.
+ * technician turns them on or says not now (this time). Needed with push or without: the app
+ * announces a job given to the technician itself while it is open (LiveJobs).
  */
 @Composable
 fun NotificationsCard() {
-    if (!BuildConfig.PUSH_ENABLED || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val context = LocalContext.current
     var granted by remember { mutableStateOf(notificationsAllowed(context)) }
     var asked by rememberSaveable { mutableStateOf(false) }

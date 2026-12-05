@@ -126,6 +126,27 @@ describe('POST /api/jobs/:id/actions', () => {
     ]);
   });
 
+  it('tells the listeners what an edit changed, leaving out what was sent unchanged', async () => {
+    const job = await freshJob();
+    const edit = (body: object) =>
+      request(fx.app).patch(`/api/jobs/${job.id}`).set(dispatcher.auth).send(body);
+    changes.length = 0;
+    expect(
+      (await edit({ title: job.title, windowEnd: '2026-03-12T12:00:00Z', priority: job.priority }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await edit({ description: 'Bring a ladder', siteAddress: 'ul. Test 1, Stara Zagora' }))
+        .status,
+    ).toBe(200);
+    expect((await edit({ siteAddress: 'ul. Test 1, Stara Zagora' })).status).toBe(200);
+    expect(changes.map((change) => [change.kind, change.edited])).toEqual([
+      ['edit', ['windowEnd']],
+      ['edit', ['description', 'siteAddress']],
+      ['edit', []],
+    ]);
+  });
+
   it('refuses a change the status does not allow, and records nothing', async () => {
     const job = await freshJob();
     const res = await act(dispatcher, job.id, { action: 'unassign' });

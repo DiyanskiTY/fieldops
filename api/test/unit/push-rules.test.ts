@@ -22,10 +22,12 @@ const change = (
   kind: JobChange['kind'],
   job: Partial<JobSummaryDto>,
   previousTechnicianId: number | null = null,
+  edited: JobChange['edited'] = [],
 ): JobChange => ({
   job: { ...JOB, ...job },
   kind,
   previousTechnicianId,
+  edited,
 });
 
 const pushes = (c: JobChange) => pushesFor(c, 'Europe/Sofia');
@@ -64,27 +66,48 @@ describe('pushesFor', () => {
     ]);
   });
 
-  it('tells the technician when the details of their job change', () => {
+  it('tells the technician what changed in their job, with when and where it is now', () => {
     const messages = pushes(
       change(
         'edit',
         { windowStart: '2026-12-03T10:00:00.000Z', windowEnd: '2026-12-03T12:00:00.000Z' },
         7,
+        ['windowStart', 'windowEnd'],
       ),
     );
     expect(messages).toEqual([
       {
         userId: 7,
         title: 'Job changed: Boiler annual service',
-        body: 'Hotel Vereya Garden · 3 Dec, 12:00–14:00',
+        body: 'Time changed · Hotel Vereya Garden · 3 Dec, 12:00–14:00',
         data: { type: 'job.changed', jobId: '12' },
       },
     ]);
   });
 
   it.each([
+    [['siteAddress'], 'Address changed'],
+    [['customerId'], 'Customer changed'],
+    [['title'], 'Details changed'],
+    [['description'], 'Details changed'],
+    [['priority'], 'Priority changed'],
+    [['windowEnd', 'siteAddress'], 'Time and address changed'],
+    [
+      ['priority', 'description', 'title', 'windowStart', 'siteAddress'],
+      'Time, address, details and priority changed',
+    ],
+  ] as const)('names an edit of %j as "%s"', (edited, words) => {
+    const [message] = pushes(change('edit', {}, 7, edited));
+    expect(message?.body).toBe(`${words} · Hotel Vereya Garden · 3 Dec, 09:00–11:00`);
+  });
+
+  it.each([
     ['create', change('create', { status: 'new', technician: null })],
-    ['an edit of an unassigned job', change('edit', { status: 'new', technician: null })],
+    [
+      'an edit of an unassigned job',
+      change('edit', { status: 'new', technician: null }, null, ['title']),
+    ],
+    ['an edit that changed nothing', change('edit', {}, 7, [])],
     ['a cancel of an unassigned job', change('cancel', { status: 'cancelled', technician: null })],
     ['start', change('start', { status: 'en_route' }, 7)],
     ['arrive', change('arrive', { status: 'in_progress' }, 7)],

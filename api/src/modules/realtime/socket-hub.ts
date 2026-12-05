@@ -3,6 +3,7 @@ import { Server } from 'socket.io';
 import type { Logger } from '../../logger.js';
 import type { Authenticate, AuthUser } from '../auth/require-auth.js';
 import { viewAs } from '../jobs/job-views.js';
+import { pushesFor } from '../push/push-rules.js';
 import type { LiveUpdates } from './live-updates.js';
 
 /*
@@ -11,6 +12,8 @@ import type { LiveUpdates } from './live-updates.js';
  * each technician their own. Events:
  *   job.changed           the job (as the receiver sees it): dispatchers, and the job's technician
  *   job.removed {id}      to a technician whose job was reassigned or taken back
+ *   notification          {title, body, data: {type, jobId}}: what a technician's phone
+ *                         notification says (push-rules.ts), for the app while it is open
  *   technician.position   {technicianId, position}: dispatchers
  *   technician.shift      {technicianId, onShift}: dispatchers
  * Clients load the current state over HTTP when they (re)connect; events are not replayed.
@@ -23,6 +26,7 @@ export const LIVE_EVENTS = {
   jobRemoved: 'job.removed',
   technicianPosition: 'technician.position',
   technicianShift: 'technician.shift',
+  notification: 'notification',
 } as const;
 
 export interface SocketHub extends LiveUpdates {
@@ -36,6 +40,8 @@ export interface SocketHubDeps {
   authenticate: Authenticate;
   logger: Logger;
   corsOrigins: string[];
+  /** The company's time zone, for the times in notifications. */
+  timeZone: string;
   /** How often a connection's token is checked again (default 5 minutes). */
   recheckMs?: number;
 }
@@ -53,6 +59,7 @@ export function createSocketHub({
   authenticate,
   logger,
   corsOrigins,
+  timeZone,
   recheckMs = 5 * 60_000,
 }: SocketHubDeps): SocketHub {
   const io = new Server({ cors: { origin: corsOrigins }, serveClient: false });
@@ -100,7 +107,8 @@ export function createSocketHub({
       });
     },
 
-    jobChanged({ job, previousTechnicianId }) {
+    jobChanged(change) {
+      const { job, previousTechnicianId } = change;
       io.to(DISPATCHERS).emit(LIVE_EVENTS.jobChanged, job);
       const technicianId = job.technician?.id ?? null;
       if (technicianId !== null) {
@@ -111,6 +119,10 @@ export function createSocketHub({
       }
       if (previousTechnicianId !== null && previousTechnicianId !== technicianId) {
         io.to(technicianRoom(previousTechnicianId)).emit(LIVE_EVENTS.jobRemoved, { id: job.id });
+      }
+      // After the job's own event, so the app has loaded the job before it shows the notification.
+      for (const { userId, ...notification } of pushesFor(change, timeZone)) {
+        io.to(technicianRoom(userId)).emit(LIVE_EVENTS.notification, notification);
       }
     },
 

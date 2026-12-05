@@ -21,9 +21,10 @@ sealed interface PushRoute {
 object PushRouting {
     const val TYPE = "type"
     const val JOB_ID = "jobId"
+    const val JOB_REMOVED = "job.removed"
 
     /** The push types the API sends, as PUSH_TYPES in push-rules.ts. */
-    val TYPES = setOf("job.assigned", "job.removed", "job.cancelled", "job.changed")
+    val TYPES = setOf("job.assigned", JOB_REMOVED, "job.cancelled", "job.changed")
 
     /**
      * The route of the intent that opened [MainActivity][com.palovtech.fieldops.MainActivity]. Opened
@@ -42,7 +43,7 @@ object PushRouting {
         if (type == null) return null
         val id = jobId?.toLongOrNull()?.takeIf { it > 0 }
         return when {
-            type == "job.removed" -> PushRoute.OpenToday(takenBack = true)
+            type == JOB_REMOVED -> PushRoute.OpenToday(takenBack = true)
             type in TYPES && id != null -> PushRoute.OpenJob(id)
             else -> PushRoute.OpenToday(takenBack = false)
         }

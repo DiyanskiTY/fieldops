@@ -37,6 +37,7 @@ beforeAll(async () => {
     authenticate: createAuthentication(fx.config, fx.db).authenticate,
     logger: createLogger(fx.config),
     corsOrigins: fx.config.corsOrigins,
+    timeZone: fx.config.timeZone,
     recheckMs: 100,
   });
   const app = createApp({ ...fx.deps, live: hub });
@@ -182,7 +183,48 @@ describe('job changes', () => {
     ).toEqual({ id: jobId });
     await until(after.events, LIVE_EVENTS.jobChanged, (j: JobSummaryDto) => j.id === jobId);
   });
+
+  it('tell a technician what their phone’s notification says, and no one else', async () => {
+    const mine = await connect(tech);
+    const theirs = await connect(otherTech);
+    const watcher = await connect(dispatcher);
+    const jobId = await newJob();
+    const about = (n: Notification) => n.data.jobId === String(jobId);
+    await act(dispatcher, jobId, { action: 'assign', technicianId: tech.user.id });
+    // The same message as the push (push-rules.ts), without the user it is for: the app reads these fields.
+    expect(await until<Notification>(mine.events, LIVE_EVENTS.notification, about)).toEqual({
+      title: 'New job: Live job',
+      body: expect.stringMatching(/ · 10 Mar, 11:00–13:00$/) as string,
+      data: { type: 'job.assigned', jobId: String(jobId) },
+    });
+    await api()
+      .patch(`/api/jobs/${jobId}`)
+      .set(dispatcher.auth)
+      .send({ windowEnd: '2026-03-10T12:00:00Z' });
+    await until<Notification>(
+      mine.events,
+      LIVE_EVENTS.notification,
+      (n) =>
+        about(n) && n.title === 'Job changed: Live job' && n.body.startsWith('Time changed · '),
+    );
+    await act(dispatcher, jobId, { action: 'cancel' });
+    await until<Notification>(
+      mine.events,
+      LIVE_EVENTS.notification,
+      (n) => about(n) && n.data.type === 'job.cancelled',
+    );
+    await settle();
+    for (const other of [theirs, watcher]) {
+      expect(other.events.map(([name]) => name)).not.toContain(LIVE_EVENTS.notification);
+    }
+  });
 });
+
+interface Notification {
+  title: string;
+  body: string;
+  data: { type: string; jobId: string };
+}
 
 describe('shifts and positions', () => {
   it('reach dispatchers only', async () => {

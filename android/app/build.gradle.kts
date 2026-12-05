@@ -96,13 +96,14 @@ ktlint {
 }
 
 // The contract tests read the API's committed snapshots (api/openapi.json, api/workflow.json), its push
-// types and the status it takes photos in.
+// types, its live event names and the status it takes photos in.
 val apiDir: File = rootProject.file("../api")
 tasks.withType<Test>().configureEach {
     inputs.file(File(apiDir, "openapi.json"))
     inputs.file(File(apiDir, "workflow.json"))
     inputs.file(File(apiDir, "src/modules/push/push-rules.ts"))
     inputs.file(File(apiDir, "src/modules/photos/photos.ts"))
+    inputs.file(File(apiDir, "src/modules/realtime/socket-hub.ts"))
     systemProperty("fieldops.apiDir", apiDir.absolutePath)
 }
 
