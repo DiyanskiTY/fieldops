@@ -2,16 +2,19 @@ package com.palovtech.fieldops.support
 
 import com.palovtech.fieldops.core.api.ActionRequest
 import com.palovtech.fieldops.core.api.ApiException
+import com.palovtech.fieldops.core.api.ClientConfigDto
 import com.palovtech.fieldops.core.api.Completion
 import com.palovtech.fieldops.core.api.FieldOpsApi
 import com.palovtech.fieldops.core.api.JobDetailDto
 import com.palovtech.fieldops.core.api.JobQuery
 import com.palovtech.fieldops.core.api.JobStatus
 import com.palovtech.fieldops.core.api.JobSummaryDto
+import com.palovtech.fieldops.core.api.LocationReading
 import com.palovtech.fieldops.core.api.LoginResponse
 import com.palovtech.fieldops.core.api.PhotoDto
 import com.palovtech.fieldops.core.api.PhotoUpload
 import com.palovtech.fieldops.core.api.ReportDto
+import com.palovtech.fieldops.core.api.Role
 import com.palovtech.fieldops.core.api.StatusAction
 import com.palovtech.fieldops.core.api.UserDto
 import com.palovtech.fieldops.jobs.TechnicianAction
@@ -32,9 +35,15 @@ class FakeFieldOpsApi : FieldOpsApi {
 
     /** One failure for the next call whose description starts with the key ("register", "act 7"). */
     val failOnce = mutableMapOf<String, Throwable>()
+
+    /** Runs once, as the next call whose description starts with the key reaches the API. */
+    val onCall = mutableMapOf<String, suspend () -> Unit>()
     var offline = false
     var loseNextAnswer = false
     var tokenLifetimeSeconds = 43_200L
+
+    /** The token a call carries, as AuthInterceptor adds it: without one the API answers 401. */
+    var token: () -> String? = { "token" }
 
     private val appliedOps = mutableSetOf<String>()
     private val photosByClientId = mutableMapOf<String, PhotoDto>()
@@ -48,11 +57,15 @@ class FakeFieldOpsApi : FieldOpsApi {
         accounts[user.email] = password to user
     }
 
-    private fun gate(call: String) {
+    private suspend fun gate(call: String) {
         calls += call
+        onCall.keys.firstOrNull { call.startsWith(it) }?.let { key -> onCall.remove(key)?.invoke() }
         failures.removeFirstOrNull()?.let { throw it }
         failOnce.keys.firstOrNull { call.startsWith(it) }?.let { key -> failOnce.remove(key)?.let { throw it } }
         if (offline) throw IOException("offline")
+        if (!call.startsWith("login") && token() == null) {
+            throw ApiException(401, ApiException.UNAUTHORIZED, "Sign in first")
+        }
     }
 
     private fun <T> answer(value: T): T {
@@ -200,6 +213,46 @@ class FakeFieldOpsApi : FieldOpsApi {
     override suspend fun unregisterDevice(token: String) {
         gate("unregister $token")
         devices -= token
+        answer(Unit)
+    }
+
+    /** What GET /client-config answers. */
+    var clientConfig = ClientConfigDto(demoMode = false, demoLogin = false)
+
+    /** The account POST /auth/demo signs in as, by role. */
+    val demoAccounts = mutableMapOf<Role, UserDto>()
+
+    /** The technician's shift as the API keeps it (in memory: an API restart ends it), and the positions it took. */
+    var onShift = false
+    val positions = mutableListOf<LocationReading>()
+
+    override suspend fun clientConfig(): ClientConfigDto {
+        gate("client-config")
+        return answer(clientConfig)
+    }
+
+    override suspend fun demoLogin(role: Role): LoginResponse {
+        gate("demo $role")
+        val user = demoAccounts[role] ?: throw ApiException(404, ApiException.NOT_FOUND, "No demo sign-in")
+        return answer(LoginResponse("token-${user.id}-${calls.size}", tokenLifetimeSeconds, user))
+    }
+
+    override suspend fun startShift() {
+        gate("shift start")
+        onShift = true
+        answer(Unit)
+    }
+
+    override suspend fun stopShift() {
+        gate("shift stop")
+        onShift = false
+        answer(Unit)
+    }
+
+    override suspend fun reportLocation(reading: LocationReading) {
+        gate("location")
+        if (!onShift) throw ApiException(409, "CONFLICT", "Start your shift before sharing your location")
+        positions += reading
         answer(Unit)
     }
 }

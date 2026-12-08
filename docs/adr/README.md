@@ -13,3 +13,7 @@ Decisions that shape FieldOps and should not be reopened without a good reason. 
 - [0009: The app's changes go through one outbox](0009-app-changes-go-through-one-outbox.md)
 - [0010: The app checks its copies against the API's contracts](0010-app-checks-its-copies-against-the-api.md)
 - [0011: The app listens to live updates while it is open](0011-app-listens-to-live-updates-while-open.md)
+- [0012: A shift shares the phone's position and keeps the app live](0012-shift-shares-location-and-keeps-the-app-live.md)
+- [0013: Push is sent as data messages](0013-push-is-sent-as-data-messages.md)
+- [0014: Demo mode, and simulated technicians inside the API](0014-demo-mode-and-simulated-technicians.md)
+- [0015: Deployed behind the server's shared front proxy](0015-behind-the-shared-front-proxy.md)

@@ -36,9 +36,10 @@ class JobRepository(
     private val clock: Clock,
     filesDir: File,
     private val links: FileLinks,
+    private val sends: SendRequests,
 ) {
     private val dao = db.jobs()
-    private val sender = OutboxSender(db, api, clock)
+    private val sender = OutboxSender(db, api, clock, ::loadJob)
     private val photosDir = File(filesDir, "photos")
     private val signaturesDir = File(filesDir, "signatures")
 
@@ -82,24 +83,32 @@ class JobRepository(
             }
         }
 
-    /** Saves [change] on the phone at once, then tries to send everything queued. */
+    /**
+     * Saves [change] on the phone and asks for it to be sent; returns at once, so a slow connection
+     * never holds up the screen. The job shows it waiting until it is sent.
+     */
     suspend fun submit(
         jobId: Long,
         change: JobChange,
     ): SubmitResult {
-        val entry = enqueue(jobId, change)
-        if (entry == null) {
+        if (enqueue(jobId, change) == null) {
             // The photo was handed over to be kept with the job; a job that takes none does not keep it.
             if (change is JobChange.AddPhoto) withContext(Dispatchers.IO) { change.file.delete() }
             return SubmitResult.NOT_ALLOWED
         }
-        val report = lock.withLock { sender.drain() }
-        return when (entry.opId) {
-            in report.sent -> SubmitResult.SENT
-            in report.rejected -> SubmitResult.REJECTED
-            else -> SubmitResult.QUEUED
-        }
+        sends.request()
+        return SubmitResult.QUEUED
     }
+
+    /** Sends what is queued, oldest first (the background worker's work); loads and sending take turns. */
+    suspend fun sendQueued(): SendResult =
+        lock.withLock {
+            when (sender.drain().stop) {
+                null -> SendResult.ALL_SENT
+                OutboxSender.Stop.OFFLINE, OutboxSender.Stop.SERVER -> SendResult.RETRY_LATER
+                OutboxSender.Stop.SESSION_EXPIRED -> SendResult.SIGNED_OUT
+            }
+        }
 
     suspend fun saveNotes(
         jobId: Long,

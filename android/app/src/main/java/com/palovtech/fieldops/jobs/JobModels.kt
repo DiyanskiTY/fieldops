@@ -31,17 +31,23 @@ sealed interface JobChange {
 }
 
 enum class SubmitResult {
-    /** The API has it. */
-    SENT,
-
-    /** Saved on the phone; it goes to the API when it can be reached. */
+    /** Saved on the phone, and on its way: the job shows it waiting until the API has it, or a notice says why not. */
     QUEUED,
 
     /** The job's status does not allow it (a second tap, say); nothing was saved. */
     NOT_ALLOWED,
+}
 
-    /** The API refused it; a [Notice] says why. */
-    REJECTED,
+/** What one sending of the outbox left (the worker's answer to WorkManager). */
+enum class SendResult {
+    /** Nothing is left to send. */
+    ALL_SENT,
+
+    /** No connection, or the API is busy or failing: the rest goes next time, with the same opIds. */
+    RETRY_LATER,
+
+    /** The API stopped taking the login token: the rest waits for the technician to sign in again. */
+    SIGNED_OUT,
 }
 
 sealed interface RefreshResult {

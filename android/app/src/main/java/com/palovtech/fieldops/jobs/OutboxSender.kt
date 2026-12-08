@@ -21,12 +21,14 @@ import java.time.Clock
 /**
  * Sends the outbox to the API, oldest change first, so a job's changes arrive in the order they
  * were made (its photos before its completion). Part of JobRepository, which calls it with its
- * lock held; Week 5's background sync calls the same [drain].
+ * lock held; the background worker goes through JobRepository too, never here.
  */
 internal class OutboxSender(
     private val db: FieldOpsDatabase,
     private val api: FieldOpsApi,
     private val clock: Clock,
+    /** JobRepository's own load of one job, with its rules (a busy job or a newer copy is left alone). */
+    private val loadJob: suspend (Long) -> Unit,
 ) {
     private val dao = db.jobs()
 
@@ -53,19 +55,20 @@ internal class OutboxSender(
                 rejected += drop(entry, null, NoticeReason.NOT_YOURS, null)
                 continue
             }
+            if (entry.change.file?.exists() == false) {
+                // Never sendable: going on would read as "offline" at every try and hold up the queue.
+                rejected += drop(entry, job, NoticeReason.LOST, null)
+                continue
+            }
             try {
                 send(entry, job)
                 sent += entry.opId
             } catch (_: IOException) {
                 return Report(sent, rejected, Stop.OFFLINE)
             } catch (e: ApiException) {
-                when (e.status) {
-                    401 -> return Report(sent, rejected, Stop.SESSION_EXPIRED)
-
-                    // Not the change's fault (or an answer the app could not read): try again later,
-                    // the opId makes a resend safe.
-                    0, 429, in 500..599 -> return Report(sent, rejected, Stop.SERVER, e.message)
-
+                when {
+                    e.status == 401 -> return Report(sent, rejected, Stop.SESSION_EXPIRED)
+                    e.isTemporary -> return Report(sent, rejected, Stop.SERVER, e.message)
                     else -> rejected += drop(entry, job, reasonFor(e.status), e.message)
                 }
             }
@@ -140,39 +143,37 @@ internal class OutboxSender(
         reason: NoticeReason,
         message: String?,
     ): List<String> {
-        val dropped = dao.queued(entry.jobId)
-        db.withTransaction {
-            dao.dequeue(dropped.map { it.seq })
-            dao.addNotice(
-                NoticeEntity(
-                    jobId = entry.jobId,
-                    jobTitle = job?.title.orEmpty(),
-                    change = entry.change.kind,
-                    reason = reason,
-                    message = message,
-                    alsoDropped = dropped.size - 1,
-                    createdAt = clock.instant(),
-                ),
-            )
-        }
+        val dropped =
+            db.withTransaction {
+                // Read in the transaction: a change queued meanwhile followed from this one and goes with it.
+                val dropped = dao.queued(entry.jobId)
+                dao.dequeue(dropped.map { it.seq })
+                dao.addNotice(
+                    NoticeEntity(
+                        jobId = entry.jobId,
+                        jobTitle = job?.title.orEmpty(),
+                        change = entry.change.kind,
+                        reason = reason,
+                        message = message,
+                        alsoDropped = dropped.size - 1,
+                        createdAt = clock.instant(),
+                    ),
+                )
+                dropped
+            }
         dropped.forEach { it.change.file?.delete() }
         reload(entry.jobId)
         return dropped.map { it.opId }
     }
 
+    /** The job as the API has it now (gone when no longer theirs); otherwise the next refresh loads it. */
     private suspend fun reload(jobId: Long) {
         try {
-            dao.upsert(listOf(api.job(jobId).toEntity()))
-        } catch (e: ApiException) {
-            if (e.status == 403 || e.status == 404) {
-                db.withTransaction {
-                    dao.deleteJobs(listOf(jobId))
-                    dao.deleteNotes(listOf(jobId))
-                }
-            }
-            // Any other answer: the job keeps its last copy until the next refresh loads it.
+            loadJob(jobId)
+        } catch (_: ApiException) {
+            // Not loaded: the job keeps its last copy until the next refresh.
         } catch (_: IOException) {
-            // Likewise: the next refresh loads it.
+            // Likewise.
         }
     }
 

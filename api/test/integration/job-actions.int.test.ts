@@ -33,6 +33,9 @@ afterAll(async () => {
   await closeApiFixture(fx);
 });
 
+/** What an edit changed, as the technician hears of it. */
+const edited = (change: JobChange) => (change.kind === 'edit' ? change.edited : null);
+
 async function freshJob(): Promise<JobDetailDto> {
   const res = await request(fx.app).post('/api/jobs').set(dispatcher.auth).send({
     customerId,
@@ -140,11 +143,20 @@ describe('POST /api/jobs/:id/actions', () => {
         .status,
     ).toBe(200);
     expect((await edit({ siteAddress: 'ul. Test 1, Stara Zagora' })).status).toBe(200);
-    expect(changes.map((change) => [change.kind, change.edited])).toEqual([
-      ['edit', ['windowEnd']],
-      ['edit', ['description', 'siteAddress']],
-      ['edit', []],
-    ]);
+    expect(changes.map(edited)).toEqual([['time'], ['address', 'details'], []]);
+  });
+
+  it('tells the listeners that a new customer moved a job that follows its customer', async () => {
+    const job = await freshJob();
+    const other = await fx.db('customers').whereNot({ id: customerId }).first<{ id: number }>();
+    const edit = (body: object) =>
+      request(fx.app).patch(`/api/jobs/${job.id}`).set(dispatcher.auth).send(body);
+    changes.length = 0;
+    expect((await edit({ customerId: other.id })).status).toBe(200);
+    expect((await edit({ siteAddress: 'ul. Test 1, Stara Zagora' })).status).toBe(200);
+    // With an address of its own, the job stays where it is when the customer changes.
+    expect((await edit({ customerId })).status).toBe(200);
+    expect(changes.map(edited)).toEqual([['address', 'customer'], ['address'], ['customer']]);
   });
 
   it('refuses a change the status does not allow, and records nothing', async () => {

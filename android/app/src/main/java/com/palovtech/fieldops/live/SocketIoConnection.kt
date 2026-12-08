@@ -6,12 +6,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -173,33 +173,45 @@ internal object LiveEventNames {
 /** 1, 2, 4, 8, 16, then every 30 seconds. */
 internal fun backoff(attempt: Int): Duration = minOf(30L, 1L shl minOf(attempt, 5)).seconds
 
-/** ["job.changed", {"id": 7, ...}] as an event; null for events the app does not listen to, or cannot read. */
-internal fun readEvent(json: String): LiveEvent? {
-    val array =
-        try {
-            ApiJson.parseToJsonElement(json) as? JsonArray
-        } catch (_: SerializationException) {
-            null
-        } ?: return null
-    val name = (array.getOrNull(0) as? JsonPrimitive)?.text()
-    val payload = array.getOrNull(1) as? JsonObject ?: return null
-    return when (name) {
-        LiveEventNames.JOB_CHANGED, LiveEventNames.JOB_REMOVED -> payload.id()?.let(LiveEvent::JobChanged)
-        LiveEventNames.NOTIFICATION -> readNotification(payload)
-        else -> null
-    }
-}
+/** A job event's payload, as far as the app reads it: the job's id (the job itself is loaded over HTTP). */
+@Serializable
+private data class JobRef(
+    val id: Long,
+)
 
 /** {title, body, data: {type, jobId}}: what a push carries (api/src/modules/push/push-rules.ts PushMessage). */
-private fun readNotification(payload: JsonObject): LiveEvent.Notification? {
-    val data = payload["data"] as? JsonObject ?: return null
-    return LiveEvent.Notification(
-        title = (payload["title"] as? JsonPrimitive)?.text() ?: return null,
-        body = (payload["body"] as? JsonPrimitive)?.text() ?: return null,
-        data = data.mapNotNull { (key, value) -> (value as? JsonPrimitive)?.text()?.let { key to it } }.toMap(),
-    )
-}
+@Serializable
+private data class NotificationPayload(
+    val title: String,
+    val body: String,
+    val data: Map<String, String>,
+)
 
-private fun JsonObject.id(): Long? = (get("id") as? JsonPrimitive)?.longOrNull
+/** ["job.changed", {"id": 7, ...}] as an event; null for events the app does not listen to, or cannot read. */
+internal fun readEvent(json: String): LiveEvent? =
+    try {
+        val parts = ApiJson.decodeFromString(ListSerializer(JsonElement.serializer()), json)
+        val name = parts.getOrNull(0)?.let { ApiJson.decodeFromJsonElement(String.serializer(), it) }
+        val payload = parts.getOrNull(1)
+        when {
+            payload == null -> {
+                null
+            }
 
-private fun JsonPrimitive.text(): String? = content.takeIf { isString }
+            name == LiveEventNames.JOB_CHANGED || name == LiveEventNames.JOB_REMOVED -> {
+                LiveEvent.JobChanged(ApiJson.decodeFromJsonElement(JobRef.serializer(), payload).id)
+            }
+
+            name == LiveEventNames.NOTIFICATION -> {
+                ApiJson
+                    .decodeFromJsonElement(NotificationPayload.serializer(), payload)
+                    .let { LiveEvent.Notification(it.title, it.body, it.data) }
+            }
+
+            else -> {
+                null
+            }
+        }
+    } catch (_: SerializationException) {
+        null
+    }

@@ -9,6 +9,7 @@ import {
 import { API_ERROR_CODES } from '../lib/http-error.js';
 import { LoginRequest } from '../modules/auth/auth.router.js';
 import { CustomerCreate, CustomerUpdate } from '../modules/customers/customers.router.js';
+import { DemoLoginRequest } from '../modules/demo/demo.router.js';
 import { JobActionRequest, JobCreate, JobUpdate } from '../modules/jobs/jobs.router.js';
 import { LocationReading } from '../modules/locations/locations.router.js';
 import type { JsonSchema } from './types.js';
@@ -120,6 +121,17 @@ export const schemas: Record<string, JsonSchema> = {
     role: { type: 'string', enum: USER_ROLES },
   }),
   LoginRequest: jsonSchemaOf(LoginRequest),
+  DemoLoginRequest: jsonSchemaOf(DemoLoginRequest),
+  ClientConfig: object({
+    demoMode: {
+      type: 'boolean',
+      description: 'The public demo: its data is made up and comes back every night.',
+    },
+    demoLogin: {
+      type: 'boolean',
+      description: 'Offer signing in as the demo dispatcher or technician (POST /auth/demo).',
+    },
+  }),
   LoginResponse: object({
     accessToken: { type: 'string' },
     tokenType: { type: 'string', const: 'Bearer' },

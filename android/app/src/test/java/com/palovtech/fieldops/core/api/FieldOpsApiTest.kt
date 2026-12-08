@@ -317,4 +317,70 @@ class FieldOpsApiTest {
         )
         assertEquals("https://x.test/a.png", links.resolve("https://x.test/a.png"))
     }
+
+    @Test
+    fun `values from an API newer than the app read as unknown, not as a broken answer`() =
+        runTest {
+            val newer =
+                jobJson()
+                    .replace("\"status\": \"in_progress\"", "\"status\": \"on_hold\"")
+                    .replace("\"priority\": \"high\"", "\"priority\": \"critical\"")
+                    .replace("\"allowedActions\": [\"complete\"]", "\"allowedActions\": [\"pause\", \"complete\"]")
+                    .replace("\"kind\": \"arrive\"", "\"kind\": \"reopen\"")
+                    .replace("\"toStatus\": \"in_progress\"", "\"toStatus\": \"on_hold\"")
+            answer(200, newer)
+
+            val job = api.job(7)
+            assertEquals(JobStatus.UNKNOWN, job.status)
+            assertEquals(Priority.UNKNOWN, job.priority)
+            assertEquals(listOf(JobAction.UNKNOWN, JobAction.COMPLETE), job.allowedActions)
+            assertEquals(EventKind.UNKNOWN, job.events.single().kind)
+            assertEquals(JobStatus.UNKNOWN, job.events.single().toStatus)
+        }
+
+    @Test
+    fun `a shift starts and ends with empty posts, and the position goes as JSON`() =
+        runTest {
+            tokens.token = "t1"
+            repeat(3) { server.enqueue(MockResponse.Builder().code(204).build()) }
+
+            api.startShift()
+            api.reportLocation(LocationReading(42.4246, 25.6306, 8.5))
+            api.stopShift()
+
+            val start = server.takeRequest()
+            assertEquals("POST /api/me/shift/start", "${start.method} ${start.url.encodedPath}")
+            assertEquals("", start.text())
+            val position = server.takeRequest()
+            assertEquals("PUT /api/me/location", "${position.method} ${position.url.encodedPath}")
+            assertEquals("""{"lat":42.4246,"lng":25.6306,"accuracy":8.5}""", position.text())
+            assertEquals("POST /api/me/shift/stop", server.takeRequest().let { "${it.method} ${it.url.encodedPath}" })
+        }
+
+    @Test
+    fun `off shift, a position is refused with the API's conflict`() =
+        runTest {
+            answer(409, """{"error":{"code":"CONFLICT","message":"Start your shift before sharing your location"}}""")
+            val refused = expectApiError { api.reportLocation(LocationReading(42.42, 25.63, null)) }
+            assertEquals(409, refused.status)
+            assertEquals("CONFLICT", refused.code)
+        }
+
+    @Test
+    fun `asks what the deployment offers before sign-in, and signs in to the demo without a password`() =
+        runTest {
+            answer(200, """{"demoMode":true,"demoLogin":true}""")
+            assertEquals(ClientConfigDto(demoMode = true, demoLogin = true), api.clientConfig())
+            assertEquals("/api/client-config", server.takeRequest().url.encodedPath)
+
+            answer(
+                200,
+                """{"accessToken":"t","tokenType":"Bearer","expiresIn":3600,
+                   "user":{"id":2,"name":"Georgi Ivanov","email":"tech1@fieldops.local","role":"technician"}}""",
+            )
+            assertEquals("tech1@fieldops.local", api.demoLogin(Role.TECHNICIAN).user.email)
+            val request = server.takeRequest()
+            assertEquals("POST /api/auth/demo", "${request.method} ${request.url.encodedPath}")
+            assertEquals("""{"role":"technician"}""", request.text())
+        }
 }

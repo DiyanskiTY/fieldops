@@ -68,6 +68,49 @@ describe('parseConfig', () => {
     expect(() => makeConfig({ ...env, DB_USER: undefined })).toThrow('DB_USER');
   });
 
+  describe('the demo', () => {
+    it('is off by default, with the demo sign-in only for development', () => {
+      expect(makeConfig().demo).toEqual({
+        mode: false,
+        login: false,
+        dispatcherEmail: 'dispatcher@fieldops.local',
+        technicianEmail: 'tech1@fieldops.local',
+      });
+      expect(makeConfig({ NODE_ENV: 'development' }).demo.login).toBe(true);
+      expect(makeConfig({ ...PRODUCTION }).demo.login).toBe(false);
+      expect(makeConfig({ NODE_ENV: 'development', DEMO_LOGIN: 'false' }).demo.login).toBe(false);
+      expect(makeConfig().simulatedTechnicians).toEqual([]);
+    });
+
+    it('signs visitors in without a password in demo mode, as the accounts it names', () => {
+      const config = makeConfig({
+        ...PRODUCTION,
+        DEMO_MODE: 'true',
+        DEMO_TECHNICIAN_EMAIL: 'Tech2@FieldOps.local',
+        SIMULATED_TECHNICIANS: 'tech2@fieldops.local, tech3@fieldops.local ,',
+      });
+      expect(config.demo).toMatchObject({
+        mode: true,
+        login: true,
+        technicianEmail: 'tech2@fieldops.local',
+      });
+      expect(config.simulatedTechnicians).toEqual(['tech2@fieldops.local', 'tech3@fieldops.local']);
+    });
+
+    it('never sends email: the demo customers are made up', () => {
+      expect(() =>
+        makeConfig({ DEMO_MODE: 'true', SMTP_URL: 'smtp://mail.example.com:587' }),
+      ).toThrow('SMTP_URL');
+    });
+
+    it.each([
+      [{ DEMO_TECHNICIAN_EMAIL: 'not an email' }, 'DEMO_TECHNICIAN_EMAIL'],
+      [{ SIMULATED_TECHNICIANS: 'tech2@fieldops.local,nope' }, 'SIMULATED_TECHNICIANS'],
+    ])('rejects %j', (env, variable) => {
+      expect(() => makeConfig(env)).toThrow(variable);
+    });
+  });
+
   describe('in production', () => {
     it('accepts a long random secret', () => {
       expect(makeConfig(PRODUCTION).isProduction).toBe(true);

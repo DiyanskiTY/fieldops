@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
+import androidx.work.WorkManager
 import com.palovtech.fieldops.core.api.AuthInterceptor
 import com.palovtech.fieldops.core.api.FieldOpsApi
 import com.palovtech.fieldops.core.api.FileLinks
@@ -13,14 +14,19 @@ import com.palovtech.fieldops.core.auth.LocalData
 import com.palovtech.fieldops.core.auth.Session
 import com.palovtech.fieldops.core.db.FieldOpsDatabase
 import com.palovtech.fieldops.jobs.JobRepository
+import com.palovtech.fieldops.jobs.OutboxWork
 import com.palovtech.fieldops.live.LiveConnection
 import com.palovtech.fieldops.live.LiveJobs
 import com.palovtech.fieldops.live.SocketIoConnection
 import com.palovtech.fieldops.push.DeviceRegistration
 import com.palovtech.fieldops.push.FcmPushTokens
+import com.palovtech.fieldops.push.IncomingPush
 import com.palovtech.fieldops.push.JobNotifications
 import com.palovtech.fieldops.push.PushOff
 import com.palovtech.fieldops.push.PushTokens
+import com.palovtech.fieldops.shift.FusedLocationSource
+import com.palovtech.fieldops.shift.LocationSource
+import com.palovtech.fieldops.shift.ShiftTracker
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -105,7 +111,9 @@ object AppModule {
         session: Session,
         localData: LocalData,
         devices: DeviceRegistration,
-    ): AuthRepository = AuthRepository(api, session, localData, devices)
+        shift: ShiftTracker,
+        @ApplicationScope scope: CoroutineScope,
+    ): AuthRepository = AuthRepository(api, session, localData, devices, shift, scope)
 
     @Provides
     @Singleton
@@ -115,13 +123,50 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun outboxWork(
+        @ApplicationContext context: Context,
+    ): OutboxWork = OutboxWork { WorkManager.getInstance(context) }
+
+    @Provides
+    @Singleton
     fun jobRepository(
         database: FieldOpsDatabase,
         api: FieldOpsApi,
         clock: Clock,
         @ApplicationContext context: Context,
         links: FileLinks,
-    ): JobRepository = JobRepository(database, api, clock, context.filesDir, links)
+        outbox: OutboxWork,
+    ): JobRepository = JobRepository(database, api, clock, context.filesDir, links, outbox)
+
+    @Provides
+    @Singleton
+    fun shiftTracker(
+        @ApplicationContext context: Context,
+        api: FieldOpsApi,
+        session: Session,
+        outbox: OutboxWork,
+        clock: Clock,
+    ): ShiftTracker =
+        ShiftTracker(
+            PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("shift") },
+            api,
+            session,
+            outbox,
+            clock,
+        )
+
+    @Provides
+    @Singleton
+    fun locationSource(
+        @ApplicationContext context: Context,
+    ): LocationSource = FusedLocationSource(context)
+
+    @Provides
+    @Singleton
+    fun incomingPush(
+        session: Session,
+        notifications: JobNotifications,
+    ): IncomingPush = IncomingPush(session, notifications)
 
     @Provides
     @Singleton
@@ -140,6 +185,8 @@ object AppModule {
     @Provides
     fun localData(
         jobs: JobRepository,
+        shift: ShiftTracker,
+        outbox: OutboxWork,
         @ApplicationContext context: Context,
-    ): LocalData = PhoneData(jobs, context)
+    ): LocalData = PhoneData(jobs, shift, outbox, context)
 }

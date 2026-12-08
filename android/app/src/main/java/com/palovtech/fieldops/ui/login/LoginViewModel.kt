@@ -2,7 +2,6 @@ package com.palovtech.fieldops.ui.login
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.palovtech.fieldops.core.auth.AuthRepository
@@ -17,19 +16,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class DemoAccount(
-    val name: String,
-    val email: String,
-    val password: String,
-)
-
 data class LoginUiState(
     val busy: Boolean = false,
     /** Why the last attempt failed (never [SignInResult.SignedIn]). */
     val error: SignInResult? = null,
     /** The API stopped taking the technician's token: they sign in again, and nothing local is lost. */
     val expired: Boolean = false,
-    val demoAccounts: List<DemoAccount> = emptyList(),
+    /** Whether the API has answered if it offers its demo. */
+    val demoChecked: Boolean = false,
+    /** "Try the demo": the API signs in its demo technician without a password. */
+    val demoOffered: Boolean = false,
 )
 
 /**
@@ -49,7 +45,7 @@ class LoginViewModel
         val password = TextFieldState()
 
         private val mutableState =
-            MutableStateFlow(LoginUiState(expired = expiredEmail != null, demoAccounts = DemoAccounts.all))
+            MutableStateFlow(LoginUiState(expired = expiredEmail != null))
         val state: StateFlow<LoginUiState> = mutableState.asStateFlow()
 
         val canSubmit: Boolean
@@ -58,13 +54,28 @@ class LoginViewModel
         /** The technician is typing again: the last error no longer applies. */
         fun clearError() = mutableState.update { it.copy(error = null) }
 
+        init {
+            viewModelScope.launch {
+                val offered = auth.demoOffered()
+                mutableState.update { it.copy(demoChecked = true, demoOffered = offered) }
+            }
+        }
+
         fun signIn() {
             if (!canSubmit) return
             val address = email.text.toString()
             val secret = password.text.toString()
+            run { auth.signIn(address, secret) }
+        }
+
+        fun tryDemo() {
+            if (!mutableState.value.busy) run { auth.signInAsDemo() }
+        }
+
+        private fun run(signIn: suspend () -> SignInResult) {
             mutableState.update { it.copy(busy = true, error = null) }
             viewModelScope.launch {
-                val result = auth.signIn(address, secret)
+                val result = signIn()
                 if (result == SignInResult.SignedIn) password.clearText()
                 mutableState.update {
                     if (result == SignInResult.SignedIn) {
@@ -74,12 +85,6 @@ class LoginViewModel
                     }
                 }
             }
-        }
-
-        fun useDemo(account: DemoAccount) {
-            email.setTextAndPlaceCursorAtEnd(account.email)
-            password.setTextAndPlaceCursorAtEnd(account.password)
-            signIn()
         }
     }
 

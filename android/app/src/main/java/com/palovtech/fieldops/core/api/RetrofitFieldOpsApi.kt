@@ -92,6 +92,16 @@ class RetrofitFieldOpsApi(
 
     override suspend fun unregisterDevice(token: String) = call { service.unregisterDevice(token) }
 
+    override suspend fun clientConfig(): ClientConfigDto = call { service.clientConfig() }
+
+    override suspend fun demoLogin(role: Role): LoginResponse = call { service.demoLogin(DemoLoginRequest(role)) }
+
+    override suspend fun startShift() = call { service.startShift() }
+
+    override suspend fun stopShift() = call { service.stopShift() }
+
+    override suspend fun reportLocation(reading: LocationReading) = call { service.reportLocation(reading) }
+
     /** Runs a call, turning an error answer, or an answer the app cannot read, into [ApiException]. */
     private suspend fun <T> call(block: suspend () -> T): T =
         try {
@@ -157,6 +167,25 @@ class RetrofitFieldOpsApi(
         @DELETE("me/devices/{token}")
         suspend fun unregisterDevice(
             @Path("token") token: String,
+        )
+
+        @GET("client-config")
+        suspend fun clientConfig(): ClientConfigDto
+
+        @POST("auth/demo")
+        suspend fun demoLogin(
+            @Body body: DemoLoginRequest,
+        ): LoginResponse
+
+        @POST("me/shift/start")
+        suspend fun startShift()
+
+        @POST("me/shift/stop")
+        suspend fun stopShift()
+
+        @PUT("me/location")
+        suspend fun reportLocation(
+            @Body body: LocationReading,
         )
     }
 

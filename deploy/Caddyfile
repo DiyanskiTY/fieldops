@@ -1,0 +1,58 @@
+# FieldOps in production: the dashboard's static files, and the API and its live updates behind
+# the same origin. Plain HTTP inside Docker: ImotSync's Caddy in front terminates HTTPS for
+# fieldops.palovtech.com and passes requests on here (deploy/edge.Caddyfile, docs/deploy.md).
+{
+	# No certificates of its own: the Caddy in front has them.
+	auto_https off
+	servers {
+		# Keep the visitor's address the front Caddy put in X-Forwarded-For (it reaches this one
+		# from Docker's private network); the API counts its rate limits by it (TRUST_PROXY_HOPS).
+		trusted_proxies static private_ranges
+		# A client that sends its headers or its body very slowly holds a connection, never more.
+		timeouts {
+			read_header 10s
+			read_body 2m
+		}
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	header {
+		# The public demo: no search engine should index it (the API sends the same header).
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# The API (with Swagger UI under /api/docs, and the signed links to photos and reports) and
+	# its Socket.IO live updates (Caddy passes the WebSocket on by itself).
+	@api path /api /api/* /socket.io/*
+	handle @api {
+		# Above the largest upload the API accepts (a 10 MB photo); a larger body is cut off here.
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy api:3200
+	}
+
+	# The dashboard: a single-page app, so unknown paths get index.html.
+	handle {
+		root * /srv
+		header {
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
+		# Inline styles: PrimeNG sets its theme at run time and Leaflet positions the map with them.
+		# Map tiles come from OpenStreetMap; the live updates are a same-origin WebSocket.
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		# File names with a content hash (main-ABCD1234.js) never change: cache them for good.
+		@hashed path_regexp -[A-Z0-9]{8}\.(js|css)$
+		@unhashed not path_regexp -[A-Z0-9]{8}\.(js|css)$
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		header @unhashed Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

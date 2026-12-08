@@ -91,6 +91,34 @@ export function buildOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/auth/demo': {
+        post: {
+          operationId: 'demoLogin',
+          summary: 'Sign in as the demo dispatcher or technician, without a password',
+          description:
+            'In development and on the public demo only (GET /client-config says demoLogin); elsewhere 404. Rate limited per address on the demo.',
+          tags: ['Auth'],
+          security: [],
+          requestBody: body('DemoLoginRequest'),
+          responses: {
+            '200': ok('Signed in', 'LoginResponse'),
+            '400': response('ValidationError'),
+            '404': errorResponse('NOT_FOUND: this deployment has no demo sign-in'),
+            '415': response('UnsupportedMediaType'),
+            '429': response('TooManyRequests'),
+            '500': response('InternalError'),
+          },
+        },
+      },
+      '/client-config': {
+        get: {
+          operationId: 'getClientConfig',
+          summary: 'What the dashboard and the app show before anyone signs in',
+          tags: ['System'],
+          security: [],
+          responses: { '200': ok('The deployment', 'ClientConfig') },
+        },
+      },
       '/auth/me': {
         get: {
           operationId: 'getMe',

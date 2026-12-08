@@ -20,6 +20,7 @@ import com.palovtech.fieldops.core.api.ApiJson
 import com.palovtech.fieldops.core.api.EventDto
 import com.palovtech.fieldops.core.api.InstantSerializer
 import com.palovtech.fieldops.core.api.JobAction
+import com.palovtech.fieldops.core.api.JobActionSerializer
 import com.palovtech.fieldops.core.api.JobStatus
 import com.palovtech.fieldops.core.api.PhotoDto
 import com.palovtech.fieldops.core.api.Priority
@@ -27,6 +28,7 @@ import com.palovtech.fieldops.core.api.ReportDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.builtins.ListSerializer
 import java.time.Instant
@@ -137,6 +139,9 @@ enum class NoticeReason {
 
     /** The API refused the change for another reason, given in the notice's message. */
     REFUSED,
+
+    /** The photo or signature the change carried was no longer on the phone. */
+    LOST,
 }
 
 @Entity(tableName = "notices", indices = [Index("jobId")])
@@ -152,7 +157,7 @@ data class NoticeEntity(
     val createdAt: Instant,
 )
 
-private val ACTIONS = ListSerializer(JobAction.serializer())
+private val ACTIONS = ListSerializer(JobActionSerializer)
 
 class Converters {
     @TypeConverter fun instantToMillis(value: Instant): Long = value.toEpochMilli()
@@ -168,8 +173,16 @@ class Converters {
     @TypeConverter
     fun extrasToText(value: JobExtras?): String? = value?.let { ApiJson.encodeToString(JobExtras.serializer(), it) }
 
+    /** A copy written by another version of the app that no longer reads is not kept: the job's detail loads it again. */
     @TypeConverter
-    fun textToExtras(value: String?): JobExtras? = value?.let { ApiJson.decodeFromString(JobExtras.serializer(), it) }
+    fun textToExtras(value: String?): JobExtras? =
+        value?.let {
+            try {
+                ApiJson.decodeFromString(JobExtras.serializer(), it)
+            } catch (_: SerializationException) {
+                null
+            }
+        }
 
     @TypeConverter
     fun changeToText(value: QueuedChange): String = ApiJson.encodeToString(QueuedChange.serializer(), value)

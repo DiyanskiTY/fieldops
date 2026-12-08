@@ -134,6 +134,7 @@ describe('roles', () => {
     expect((res.body as { data: { name: string }[] }).data.map((t) => t.name)).toEqual([
       'Georgi Ivanov',
       'Nikolay Dimitrov',
+      'Petar Angelov',
       'Stefan Kolev',
     ]);
   });

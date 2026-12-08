@@ -91,7 +91,9 @@ class CompleteViewModelTest {
             vm.state.first { vm.canSubmit(it) }
 
             vm.submit()
-            assertEquals(SubmitResult.SENT, vm.state.first { it.result != null }.result)
+            // Saved on the phone: the screen can close at once; the sender takes it to the API.
+            assertEquals(SubmitResult.QUEUED, vm.state.first { it.result != null }.result)
+            jobs.repo.observeJob(1).first { it?.pendingChanges == 0 }
             val done = jobs.api.jobs.getValue(1)
             assertEquals(JobStatus.DONE, done.status)
             assertEquals("Ivan Petrov", done.report?.signerName)

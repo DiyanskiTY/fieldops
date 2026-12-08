@@ -1,0 +1,5 @@
+# The FieldOps site in the server's front Caddy (ImotSync's web container), which owns ports 80
+# and 443 and gets the certificate for this name itself. docs/deploy.md, step 4, adds it.
+fieldops.palovtech.com {
+	reverse_proxy fieldops-web:80
+}

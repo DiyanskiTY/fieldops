@@ -13,6 +13,8 @@ export type User = Schemas['User'];
 export type UserRole = User['role'];
 export type LoginRequest = Schemas['LoginRequest'];
 export type LoginResponse = Schemas['LoginResponse'];
+export type DemoLoginRequest = Schemas['DemoLoginRequest'];
+export type ClientConfig = Schemas['ClientConfig'];
 
 export type ApiErrorCode = Schemas['Error']['error']['code'];
 export type ErrorDetail = NonNullable<Schemas['Error']['error']['details']>[number];

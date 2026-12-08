@@ -7,6 +7,7 @@ import { text } from '../../lib/fields.js';
 import { parseBody } from '../../lib/request.js';
 import { currentUser } from './require-auth.js';
 import { BEARER_CHALLENGE, type TokenService } from './tokens.js';
+import type { UserRow } from '../../db/types.js';
 import { activeUsers, normalizeEmail, toUserDto, type UserDto } from './users.js';
 
 /**
@@ -23,6 +24,12 @@ export interface LoginResponse {
   /** Token lifetime in seconds. */
   expiresIn: number;
   user: UserDto;
+}
+
+/** A signed-in user's token and account, as /auth/login and /auth/demo answer. */
+export async function loginResponse(tokens: TokenService, user: UserRow): Promise<LoginResponse> {
+  const { token, expiresIn } = await tokens.sign({ userId: user.id, role: user.role });
+  return { accessToken: token, tokenType: 'Bearer', expiresIn, user: toUserDto(user) };
 }
 
 const PASSWORD_LENGTH = { error: 'must be 1 to 1024 characters' };
@@ -64,14 +71,7 @@ export function createAuthRouter({
         headers: { 'WWW-Authenticate': BEARER_CHALLENGE },
       });
     }
-    const { token, expiresIn } = await tokens.sign({ userId: user.id, role: user.role });
-    const result: LoginResponse = {
-      accessToken: token,
-      tokenType: 'Bearer',
-      expiresIn,
-      user: toUserDto(user),
-    };
-    res.set('Cache-Control', 'no-store').json(result);
+    res.set('Cache-Control', 'no-store').json(await loginResponse(tokens, user));
   });
 
   router.get('/auth/me', requireAuth, (req, res) => {

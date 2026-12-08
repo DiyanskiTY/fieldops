@@ -15,6 +15,8 @@ import {
 import { createAuthenticator, createRequireAuth } from './modules/auth/require-auth.js';
 import { createTokenService } from './modules/auth/tokens.js';
 import { createCustomers } from './modules/customers/customers.js';
+import { createDemoRouter } from './modules/demo/demo.router.js';
+import { deploymentProfile, type DemoRateLimitOptions } from './modules/demo/deployment-profile.js';
 import { createCustomersRouter } from './modules/customers/customers.router.js';
 import { createGeocoder, type Geocoder } from './modules/customers/geocoder.js';
 import { createDevicesRouter } from './modules/devices/devices.router.js';
@@ -28,6 +30,7 @@ import {
   type LocationTracker,
 } from './modules/locations/location-tracker.js';
 import { createLocationsRouter } from './modules/locations/locations.router.js';
+import { createShifts } from './modules/locations/shifts.js';
 import { createPhotos } from './modules/photos/photos.js';
 import { createPhotosRouter } from './modules/photos/photos.router.js';
 import { createPushDelivery } from './modules/push/push-delivery.js';
@@ -58,6 +61,8 @@ export interface AppDeps {
   live?: LiveUpdates;
   /** Default: 10 attempts per 15 minutes per IP. */
   loginRateLimit?: LoginRateLimitOptions;
+  /** The public demo's per-IP limits (DEMO_MODE only); default: DEMO_RATE_LIMIT_DEFAULTS. */
+  demoRateLimit?: DemoRateLimitOptions;
   /** Told about every committed job change, besides push and live updates. */
   jobListeners?: readonly JobChangeListener[];
   /** Database check timeout for GET /api/health (default 2000 ms). */
@@ -116,8 +121,10 @@ function createApiRouter(deps: AppDeps): Router {
     ],
   });
   const reports = deps.reports ?? createReports({ db, config, logger, files });
+  const profile = deploymentProfile(config.demo.mode, deps.demoRateLimit);
 
   const api = Router();
+  for (const guard of profile.apiGuards) api.use(guard);
   api.use(createHealthRouter({ db, timeoutMs: deps.healthCheckTimeoutMs ?? 2000 }));
   api.use(createOpenApiRouter(buildOpenApiDocument()));
   api.use(
@@ -128,12 +135,13 @@ function createApiRouter(deps: AppDeps): Router {
       loginRateLimiter: createLoginRateLimiter(deps.loginRateLimit),
     }),
   );
+  api.use(createDemoRouter({ db, tokens, demo: config.demo, guard: profile.demoLoginGuard }));
   // Public: a signed link is the permission (img tags send no token).
   api.use(createFilesRouter({ store: files, links }));
 
   api.use(requireAuth);
   api.use(createTechniciansRouter({ db, locations }));
-  api.use(createLocationsRouter({ locations, live }));
+  api.use(createLocationsRouter({ shifts: profile.phoneShifts(createShifts(locations, live)) }));
   api.use(createDevicesRouter({ db }));
   api.use(
     createCustomersRouter({

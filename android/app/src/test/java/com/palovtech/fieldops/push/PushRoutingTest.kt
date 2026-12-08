@@ -4,6 +4,7 @@ import android.content.Intent
 import com.palovtech.fieldops.support.ApiSnapshots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -58,5 +59,17 @@ class PushRoutingTest {
         val list = checkNotNull(Regex("""PUSH_TYPES = \[([^\]]*)\] as const""").find(rules)) { "PUSH_TYPES not found" }
         val types = Regex("""'([^']+)'""").findAll(list.groupValues[1]).map { it.groupValues[1] }.toSet()
         assertEquals(types, PushRouting.TYPES)
+    }
+
+    @Test
+    fun `the app reads whom a push is for and what it says, as the API's sender writes them`() {
+        val sender = ApiSnapshots.source("src/modules/push/push-sender.ts")
+        val data =
+            checkNotNull(
+                Regex("""data: \{([^}]*)\}""").find(sender),
+            ) { "the push data not found" }.groupValues[1]
+        for (key in listOf(PushRouting.USER_ID, PushRouting.TITLE, PushRouting.BODY)) {
+            assertTrue("push-sender.ts sends $key", Regex("""\b$key\b""").containsMatchIn(data))
+        }
     }
 }

@@ -1,4 +1,10 @@
-@file:UseSerializers(InstantSerializer::class)
+@file:UseSerializers(
+    InstantSerializer::class,
+    JobStatusSerializer::class,
+    PrioritySerializer::class,
+    JobActionSerializer::class,
+    EventKindSerializer::class,
+)
 
 package com.palovtech.fieldops.core.api
 
@@ -8,6 +14,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
@@ -23,6 +30,48 @@ val ApiJson =
     Json {
         ignoreUnknownKeys = true
     }
+
+/**
+ * Reads an enum by its @SerialName as the generated serializer does, except that a name this app
+ * does not know (an API newer than an APK already installed) reads as [unknown] instead of
+ * failing the whole answer. The descriptor is the generated one: ApiContractTest still sees the
+ * names the app knows.
+ */
+open class TolerantEnumSerializer<T : Enum<T>>(
+    private val known: KSerializer<T>,
+    private val values: List<T>,
+    private val unknown: T,
+) : KSerializer<T> {
+    override val descriptor: SerialDescriptor = known.descriptor
+
+    override fun serialize(
+        encoder: Encoder,
+        value: T,
+    ) = known.serialize(encoder, value)
+
+    override fun deserialize(decoder: Decoder): T =
+        values.getOrNull(descriptor.getElementIndex(decoder.decodeString())) ?: unknown
+}
+
+object JobStatusSerializer : TolerantEnumSerializer<JobStatus>(
+    JobStatus.serializer(),
+    JobStatus.entries,
+    JobStatus.UNKNOWN,
+)
+
+object PrioritySerializer : TolerantEnumSerializer<Priority>(Priority.serializer(), Priority.entries, Priority.UNKNOWN)
+
+object JobActionSerializer : TolerantEnumSerializer<JobAction>(
+    JobAction.serializer(),
+    JobAction.entries,
+    JobAction.UNKNOWN,
+)
+
+object EventKindSerializer : TolerantEnumSerializer<EventKind>(
+    EventKind.serializer(),
+    EventKind.entries,
+    EventKind.UNKNOWN,
+)
 
 @Serializable
 enum class JobStatus {
@@ -43,10 +92,13 @@ enum class JobStatus {
 
     @SerialName("cancelled")
     CANCELLED,
+
+    /** A status of an API newer than this app (the app offers no action on it). */
+    UNKNOWN,
     ;
 
-    /** Still to be worked: not done and not cancelled. */
-    val isOpen: Boolean get() = this != DONE && this != CANCELLED
+    /** Still to be worked: not done, not cancelled, and a status the app knows. */
+    val isOpen: Boolean get() = this != DONE && this != CANCELLED && this != UNKNOWN
 
     /** The name the API uses ("en_route"), as in the query string of GET /jobs. */
     val wireName: String get() = serializer().descriptor.getElementName(ordinal)
@@ -65,6 +117,9 @@ enum class Priority {
 
     @SerialName("urgent")
     URGENT,
+
+    /** A priority of an API newer than this app. */
+    UNKNOWN,
 }
 
 /** Every action the API may list in allowedActions (a technician only ever gets start, arrive, complete). */
@@ -90,6 +145,9 @@ enum class JobAction {
 
     @SerialName("edit")
     EDIT,
+
+    /** An action of an API newer than this app: never offered (JobMapping leaves it out). */
+    UNKNOWN,
 }
 
 @Serializable
@@ -123,6 +181,9 @@ enum class EventKind {
 
     @SerialName("cancel")
     CANCEL,
+
+    /** A kind of history entry of an API newer than this app. */
+    UNKNOWN,
 }
 
 /** The status changes the app sends to POST /jobs/{id}/actions (complete has its own endpoint). */
@@ -147,6 +208,28 @@ data class UserDto(
 data class LoginRequest(
     val email: String,
     val password: String,
+)
+
+/** POST /auth/demo: the demo account to sign in as, without a password. */
+@Serializable
+data class DemoLoginRequest(
+    val role: Role,
+)
+
+/** GET /client-config: what the deployment offers before anyone signs in. */
+@Serializable
+data class ClientConfigDto(
+    val demoMode: Boolean,
+    val demoLogin: Boolean,
+)
+
+/** PUT /me/location: where the phone is, during the technician's shift. */
+@Serializable
+data class LocationReading(
+    val lat: Double,
+    val lng: Double,
+    /** Accuracy radius in metres, as the phone reports it. */
+    val accuracy: Double?,
 )
 
 @Serializable

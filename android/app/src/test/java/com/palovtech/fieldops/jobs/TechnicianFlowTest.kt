@@ -46,7 +46,8 @@ class TechnicianFlowTest {
     @Test
     fun `the app knows every status of the workflow`() {
         val statuses = workflow.at("statuses").jsonArray.map { it.jsonPrimitive.content }
-        assertEquals(statuses, JobStatus.entries.map(::wire))
+        // UNKNOWN stands for a status of a newer API: not one of the workflow's.
+        assertEquals(statuses, (JobStatus.entries - JobStatus.UNKNOWN).map(::wire))
     }
 
     @Test

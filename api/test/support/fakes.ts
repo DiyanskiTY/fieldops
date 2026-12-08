@@ -1,5 +1,6 @@
 import type { Mail, Mailer } from '../../src/modules/reports/mailer.js';
-import type { PushNotification, PushSender } from '../../src/modules/push/push-sender.js';
+import type { PushMessage } from '../../src/modules/push/push-rules.js';
+import type { PushSender } from '../../src/modules/push/push-sender.js';
 
 /*
  * Stand-ins for the outside services, which record what the API asked of them. Each can be
@@ -26,7 +27,7 @@ export function recordingMailer(): RecordingMailer {
 }
 
 export interface RecordingPushSender extends PushSender {
-  sent: { tokens: string[]; notification: PushNotification }[];
+  sent: { tokens: string[]; notification: PushMessage }[];
   /** Tokens to report as no longer registered. */
   goneTokens: Set<string>;
 }

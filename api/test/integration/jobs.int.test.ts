@@ -63,7 +63,7 @@ const newJob = (overrides: object = {}) => ({
 describe('GET /api/jobs', () => {
   it('lists every job for a dispatcher, by window start, with customer, technician and actions', async () => {
     const jobs = await list(dispatcher);
-    expect(jobs).toHaveLength(14);
+    expect(jobs).toHaveLength(16);
     const starts = jobs.map((job) => job.windowStart);
     expect(starts).toEqual([...starts].sort());
 
@@ -86,7 +86,7 @@ describe('GET /api/jobs', () => {
     expect(ofTech.every((job) => job.technician?.id === techId)).toBe(true);
     expect(ofTech).toHaveLength(3);
 
-    expect(await list(dispatcher, TODAY)).toHaveLength(10);
+    expect(await list(dispatcher, TODAY)).toHaveLength(12);
   });
 
   it('shows a technician only their own jobs, with their actions', async () => {
@@ -301,7 +301,7 @@ describe('GET /api/jobs when too many jobs match', () => {
       expect(res.status).toBe(400);
       expectDocumented(res, 'get', '/jobs');
       expect(res.body.error.details[0].field).toBe('from');
-      expect(await list(dispatcher, TODAY)).toHaveLength(10);
+      expect(await list(dispatcher, TODAY)).toHaveLength(12);
     } finally {
       await fx.db('jobs').where('title', 'like', 'Bulk %').del();
     }

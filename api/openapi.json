@@ -151,6 +151,83 @@
         }
       }
     },
+    "/auth/demo": {
+      "post": {
+        "operationId": "demoLogin",
+        "summary": "Sign in as the demo dispatcher or technician, without a password",
+        "description": "In development and on the public demo only (GET /client-config says demoLogin); elsewhere 404. Rate limited per address on the demo.",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoLoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "404": {
+            "description": "NOT_FOUND: this deployment has no demo sign-in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/client-config": {
+      "get": {
+        "operationId": "getClientConfig",
+        "summary": "What the dashboard and the app show before anyone signs in",
+        "tags": [
+          "System"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The deployment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/me": {
       "get": {
         "operationId": "getMe",
@@ -800,7 +877,7 @@
       "put": {
         "operationId": "reportLocation",
         "summary": "Share my position",
-        "description": "Technicians, during a shift. Only the last position is kept, in memory; it is hidden once it is 10 minutes old.",
+        "description": "Technicians, during a shift. Only the last position is kept, in memory; it is hidden once it is 10 minutes old. On the public demo, positions from phones are taken and not kept: visitors share one account.",
         "tags": [
           "Field work"
         ],
@@ -1443,6 +1520,41 @@
           "password"
         ],
         "additionalProperties": false
+      },
+      "DemoLoginRequest": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "dispatcher",
+              "technician"
+            ],
+            "description": "Which demo account to sign in as."
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "ClientConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "demoMode",
+          "demoLogin"
+        ],
+        "properties": {
+          "demoMode": {
+            "type": "boolean",
+            "description": "The public demo: its data is made up and comes back every night."
+          },
+          "demoLogin": {
+            "type": "boolean",
+            "description": "Offer signing in as the demo dispatcher or technician (POST /auth/demo)."
+          }
+        }
       },
       "LoginResponse": {
         "type": "object",

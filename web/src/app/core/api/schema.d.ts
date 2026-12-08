@@ -55,6 +55,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in as the demo dispatcher or technician, without a password
+         * @description In development and on the public demo only (GET /client-config says demoLogin); elsewhere 404. Rate limited per address on the demo.
+         */
+        post: operations["demoLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the dashboard and the app show before anyone signs in */
+        get: operations["getClientConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/me": {
         parameters: {
             query?: never;
@@ -241,7 +278,7 @@ export interface paths {
         get?: never;
         /**
          * Share my position
-         * @description Technicians, during a shift. Only the last position is kept, in memory; it is hidden once it is 10 minutes old.
+         * @description Technicians, during a shift. Only the last position is kept, in memory; it is hidden once it is 10 minutes old. On the public demo, positions from phones are taken and not kept: visitors share one account.
          */
         put: operations["reportLocation"];
         post?: never;
@@ -382,6 +419,19 @@ export interface components {
         LoginRequest: {
             email: string;
             password: string;
+        };
+        DemoLoginRequest: {
+            /**
+             * @description Which demo account to sign in as.
+             * @enum {string}
+             */
+            role: "dispatcher" | "technician";
+        };
+        ClientConfig: {
+            /** @description The public demo: its data is made up and comes back every night. */
+            demoMode: boolean;
+            /** @description Offer signing in as the demo dispatcher or technician (POST /auth/demo). */
+            demoLogin: boolean;
         };
         LoginResponse: {
             accessToken: string;
@@ -840,6 +890,63 @@ export interface operations {
             415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    demoLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            /** @description NOT_FOUND: this deployment has no demo sign-in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getClientConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deployment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientConfig"];
+                };
+            };
         };
     };
     getMe: {

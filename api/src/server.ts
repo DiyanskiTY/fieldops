@@ -1,11 +1,15 @@
 import { createApp, createAuthentication } from './app.js';
 import { loadConfig, type Config } from './config.js';
 import { createDb } from './db/knex.js';
+import { DEMO_DEPOT } from './db/seeds/demo-data.js';
 import { claimUploadDir } from './modules/files/file-store.js';
 import { withTimeout } from './lib/with-timeout.js';
 import { createLogger } from './logger.js';
+import { createLocationTracker } from './modules/locations/location-tracker.js';
+import { createShifts } from './modules/locations/shifts.js';
 import { createSocketHub } from './modules/realtime/socket-hub.js';
 import { createReports } from './modules/reports/reports.js';
+import { runSimulator } from './modules/simulator/run-simulator.js';
 import { APP_VERSION } from './version.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -29,7 +33,10 @@ const hub = createSocketHub({
   timeZone: config.timeZone,
 });
 const reports = createReports({ db, config, logger });
-const app = createApp({ config, db, logger, live: hub, reports });
+// One tracker for the phones (through the app) and the simulated technicians.
+const locations = createLocationTracker({ staleAfterMs: config.locationStaleMs });
+const app = createApp({ config, db, logger, live: hub, reports, locations });
+let stopSimulator = (): void => undefined;
 
 const server = app.listen(config.port, (error?: Error) => {
   if (error) {
@@ -52,6 +59,19 @@ const server = app.listen(config.port, (error?: Error) => {
       logger.info({ database: config.db.database }, 'Database reachable');
       // Reports an earlier run left unfinished (no PDF yet, or the email not tried).
       void reports.retryPending();
+      if (config.simulatedTechnicians.length > 0) {
+        runSimulator({
+          db,
+          shifts: createShifts(locations, hub),
+          logger,
+          timeZone: config.timeZone,
+          emails: config.simulatedTechnicians,
+          depot: DEMO_DEPOT,
+        }).then(
+          (stop) => (stopSimulator = stop),
+          (simError: unknown) => logger.error({ err: simError }, 'The simulator did not start'),
+        );
+      }
     },
     (dbError: unknown) => logger.warn({ err: dbError }, 'Database not reachable yet'),
   );
@@ -68,6 +88,7 @@ function shutdown(signal: NodeJS.Signals): void {
     logger.error('Graceful shutdown timed out, forcing exit');
     process.exit(1);
   }, SHUTDOWN_TIMEOUT_MS).unref();
+  stopSimulator();
   // Disconnects the live clients and closes the HTTP server; in-flight requests finish first.
   server.closeIdleConnections();
   hub

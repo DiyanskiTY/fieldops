@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { JobChange, JobSummaryDto } from '../../src/modules/jobs/jobs.js';
+import type { JobAspect, JobChange, JobSummaryDto } from '../../src/modules/jobs/jobs.js';
+import type { JobEventKind } from '../../src/db/types.js';
 import { pushesFor } from '../../src/modules/push/push-rules.js';
 
 const JOB: JobSummaryDto = {
@@ -19,16 +20,16 @@ const JOB: JobSummaryDto = {
 };
 
 const change = (
-  kind: JobChange['kind'],
+  kind: JobEventKind,
   job: Partial<JobSummaryDto>,
   previousTechnicianId: number | null = null,
-  edited: JobChange['edited'] = [],
-): JobChange => ({
-  job: { ...JOB, ...job },
-  kind,
-  previousTechnicianId,
-  edited,
-});
+): JobChange => ({ job: { ...JOB, ...job }, kind, previousTechnicianId });
+
+const edit = (
+  job: Partial<JobSummaryDto>,
+  previousTechnicianId: number | null,
+  edited: readonly JobAspect[],
+): JobChange => ({ job: { ...JOB, ...job }, kind: 'edit', previousTechnicianId, edited });
 
 const pushes = (c: JobChange) => pushesFor(c, 'Europe/Sofia');
 
@@ -68,12 +69,9 @@ describe('pushesFor', () => {
 
   it('tells the technician what changed in their job, with when and where it is now', () => {
     const messages = pushes(
-      change(
-        'edit',
-        { windowStart: '2026-12-03T10:00:00.000Z', windowEnd: '2026-12-03T12:00:00.000Z' },
-        7,
-        ['windowStart', 'windowEnd'],
-      ),
+      edit({ windowStart: '2026-12-03T10:00:00.000Z', windowEnd: '2026-12-03T12:00:00.000Z' }, 7, [
+        'time',
+      ]),
     );
     expect(messages).toEqual([
       {
@@ -86,28 +84,21 @@ describe('pushesFor', () => {
   });
 
   it.each([
-    [['siteAddress'], 'Address changed'],
-    [['customerId'], 'Customer changed'],
-    [['title'], 'Details changed'],
-    [['description'], 'Details changed'],
+    [['address'], 'Address changed'],
+    [['customer'], 'Customer changed'],
+    [['details'], 'Details changed'],
     [['priority'], 'Priority changed'],
-    [['windowEnd', 'siteAddress'], 'Time and address changed'],
-    [
-      ['priority', 'description', 'title', 'windowStart', 'siteAddress'],
-      'Time, address, details and priority changed',
-    ],
+    [['time', 'address'], 'Time and address changed'],
+    [['time', 'address', 'details', 'priority'], 'Time, address, details and priority changed'],
   ] as const)('names an edit of %j as "%s"', (edited, words) => {
-    const [message] = pushes(change('edit', {}, 7, edited));
+    const [message] = pushes(edit({}, 7, edited));
     expect(message?.body).toBe(`${words} · Hotel Vereya Garden · 3 Dec, 09:00–11:00`);
   });
 
   it.each([
     ['create', change('create', { status: 'new', technician: null })],
-    [
-      'an edit of an unassigned job',
-      change('edit', { status: 'new', technician: null }, null, ['title']),
-    ],
-    ['an edit that changed nothing', change('edit', {}, 7, [])],
+    ['an edit of an unassigned job', edit({ status: 'new', technician: null }, null, ['details'])],
+    ['an edit that changed nothing', edit({}, 7, [])],
     ['a cancel of an unassigned job', change('cancel', { status: 'cancelled', technician: null })],
     ['start', change('start', { status: 'en_route' }, 7)],
     ['arrive', change('arrive', { status: 'in_progress' }, 7)],

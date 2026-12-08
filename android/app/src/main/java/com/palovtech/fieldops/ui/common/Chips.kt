@@ -22,6 +22,7 @@ fun statusColor(status: JobStatus): Color =
         JobStatus.IN_PROGRESS -> Color(0xFF7C3AED)
         JobStatus.DONE -> Color(0xFF16A34A)
         JobStatus.CANCELLED -> Color(0xFFDC2626)
+        JobStatus.UNKNOWN -> Color(0xFF64748B)
     }
 
 @Composable
@@ -34,6 +35,7 @@ fun statusLabel(status: JobStatus): String =
             JobStatus.IN_PROGRESS -> R.string.status_in_progress
             JobStatus.DONE -> R.string.status_done
             JobStatus.CANCELLED -> R.string.status_cancelled
+            JobStatus.UNKNOWN -> R.string.status_unknown
         },
     )
 
@@ -46,7 +48,7 @@ fun PriorityChip(priority: Priority) {
     when (priority) {
         Priority.HIGH -> Chip(stringResource(R.string.priority_high), Color(0xFFD97706))
         Priority.URGENT -> Chip(stringResource(R.string.priority_urgent), Color(0xFFDC2626))
-        Priority.LOW, Priority.NORMAL -> Unit
+        Priority.LOW, Priority.NORMAL, Priority.UNKNOWN -> Unit
     }
 }
 

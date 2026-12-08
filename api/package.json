@@ -22,7 +22,8 @@
     "db:status": "tsx src/db/migrate.ts status",
     "db:seed": "tsx src/db/seed.ts",
     "db:reset": "tsx src/db/migrate.ts reset && tsx src/db/seed.ts",
-    "contracts:export": "tsx src/contracts-export.ts"
+    "contracts:export": "tsx src/contracts-export.ts",
+    "simulator:routes": "tsx src/modules/simulator/build-routes.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

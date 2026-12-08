@@ -75,4 +75,5 @@ private fun reasonText(notice: Notice): String =
         NoticeReason.CHANGED -> stringResource(R.string.notice_changed)
         NoticeReason.NOT_YOURS -> stringResource(R.string.notice_not_yours)
         NoticeReason.REFUSED -> stringResource(R.string.notice_refused, notice.message.orEmpty())
+        NoticeReason.LOST -> stringResource(R.string.notice_lost)
     }

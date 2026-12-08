@@ -83,6 +83,12 @@ class Session(
         remember { Memory(user, token) }
     }
 
+    /**
+     * The session once it has been read from storage. A service or worker the phone starts the
+     * app's process for waits for it: before, no request carries the token.
+     */
+    suspend fun awaitLoaded(): SessionState = state.first { it != SessionState.Loading }
+
     /** The user whose jobs are stored on the phone, signed in or not. */
     suspend fun dataOwner(): Long? = store.data.first()[DATA_OWNER]
 

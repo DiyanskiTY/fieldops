@@ -16,11 +16,16 @@ sealed interface PushRoute {
 
 /**
  * Reads a notification's data (api/src/modules/push/push-rules.ts: type and jobId, strings) into a
- * route. A tray notification FCM showed and one the app showed itself carry the same two extras.
+ * route. Every job notification is the app's own (push and live updates alike) and carries both.
  */
 object PushRouting {
     const val TYPE = "type"
     const val JOB_ID = "jobId"
+
+    /** The rest of a push's data (api/src/modules/push/push-sender.ts): whom it is for, and what it says. */
+    const val USER_ID = "userId"
+    const val TITLE = "title"
+    const val BODY = "body"
     const val JOB_REMOVED = "job.removed"
 
     /** The push types the API sends, as PUSH_TYPES in push-rules.ts. */

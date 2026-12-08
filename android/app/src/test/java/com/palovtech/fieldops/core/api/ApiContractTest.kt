@@ -83,6 +83,7 @@ class ApiContractTest {
                 "JobEvent" to EventDto.serializer().descriptor,
                 "JobReport" to ReportDto.serializer().descriptor,
                 "Error" to ErrorDto.serializer().descriptor,
+                "ClientConfig" to ClientConfigDto.serializer().descriptor,
             )
         answers.forEach { (schema, descriptor) -> assertFits(descriptor, contract.schema(schema), Direction.RESPONSE) }
     }
@@ -90,6 +91,8 @@ class ApiContractTest {
     @Test
     fun `the requests the app sends fit the API`() {
         assertFits(LoginRequest.serializer().descriptor, contract.schema("LoginRequest"), Direction.REQUEST)
+        assertFits(DemoLoginRequest.serializer().descriptor, contract.schema("DemoLoginRequest"), Direction.REQUEST)
+        assertFits(LocationReading.serializer().descriptor, contract.schema("LocationReading"), Direction.REQUEST)
         // JobActionRequest is oneOf: assign (with technicianId), or the other actions.
         val statusChange =
             contract

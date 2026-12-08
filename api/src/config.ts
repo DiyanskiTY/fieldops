@@ -67,6 +67,13 @@ const viewbox = z
     return { west, south, east, north };
   });
 
+/** A user's email in config: trimmed and lower-cased, as users.ts stores them. */
+const accountEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email({ error: 'must be an email address' }));
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -125,8 +132,33 @@ const envSchema = z
     LOCATION_STALE_MINUTES: z.coerce.number().int().min(1).max(120).default(10),
     SEED_DEMO_PASSWORD: z.string().min(8).default('demo1234'),
     ALLOW_DEMO_SEED: z.stringbool().default(false),
+    // The public demo (deploy/): sign-in without a password, per-IP limits, no email, and the
+    // positions phones send are not kept (visitors share one technician account).
+    DEMO_MODE: z.stringbool().default(false),
+    // "Try it as dispatcher / technician" without a password. Default: on in development; demo mode turns it on.
+    DEMO_LOGIN: z.stringbool().optional(),
+    DEMO_DISPATCHER_EMAIL: accountEmail.default('dispatcher@fieldops.local'),
+    DEMO_TECHNICIAN_EMAIL: accountEmail.default('tech1@fieldops.local'),
+    // Technicians the simulator drives around town between their jobs (emails); empty: no simulator.
+    SIMULATED_TECHNICIANS: z
+      .string()
+      .default('')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0),
+      )
+      .pipe(z.array(accountEmail)),
   })
   .superRefine((env, ctx) => {
+    if (env.DEMO_MODE && env.SMTP_URL !== '') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMTP_URL'],
+        message: "must be empty in demo mode: the demo's customers are made up",
+      });
+    }
     if (env.NODE_ENV !== 'production') return;
     if (env.JWT_SECRET.length < MIN_PRODUCTION_SECRET_LENGTH) {
       ctx.addIssue({
@@ -175,6 +207,18 @@ export interface Config {
   push: { serviceAccountFile: string | null };
   fileLinkTtlSeconds: number;
   locationStaleMs: number;
+  demo: DemoConfig;
+  /** Emails of the technicians the simulator moves; empty: it does not run. */
+  simulatedTechnicians: string[];
+}
+
+export interface DemoConfig {
+  /** The public demo. */
+  mode: boolean;
+  /** POST /auth/demo signs in the accounts below without a password. */
+  login: boolean;
+  dispatcherEmail: string;
+  technicianEmail: string;
 }
 
 export class ConfigError extends Error {
@@ -220,6 +264,13 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
     },
     fileLinkTtlSeconds: e.FILE_LINK_TTL_SECONDS,
     locationStaleMs: e.LOCATION_STALE_MINUTES * 60_000,
+    demo: {
+      mode: e.DEMO_MODE,
+      login: e.DEMO_MODE || (e.DEMO_LOGIN ?? e.NODE_ENV === 'development'),
+      dispatcherEmail: e.DEMO_DISPATCHER_EMAIL,
+      technicianEmail: e.DEMO_TECHNICIAN_EMAIL,
+    },
+    simulatedTechnicians: e.SIMULATED_TECHNICIANS,
   };
 }
 

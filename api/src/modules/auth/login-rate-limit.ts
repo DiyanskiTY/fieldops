@@ -15,8 +15,8 @@ export const LOGIN_RATE_LIMIT_DEFAULTS = { windowMs: 15 * 60 * 1000, limit: 10 }
  * successful and failed attempts alike. Sends the IETF RateLimit / RateLimit-Policy
  * headers and, once the limit is hit, Retry-After plus a 429 TOO_MANY_REQUESTS error.
  *
- * The counters live in memory, per API process. Behind a reverse proxy, TRUST_PROXY must
- * be set or every client shares the proxy's address.
+ * The counters live in memory, per API process. Behind reverse proxies, TRUST_PROXY_HOPS must
+ * count them or every client shares the proxy's address.
  */
 export function createLoginRateLimiter(
   options: LoginRateLimitOptions = {},

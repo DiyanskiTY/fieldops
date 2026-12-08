@@ -16,10 +16,9 @@ import com.palovtech.fieldops.MainActivity
 import com.palovtech.fieldops.R
 
 /**
- * The "jobs" notification channel (the API sends channelId "jobs") and the notifications the app
- * shows itself while it is open: a push (FCM shows one only while the app is in the background),
- * and the same message over the live connection (LiveJobs). One notification per job, showing its
- * latest news.
+ * The "jobs" notification channel and every job notification: the app shows them all itself, a
+ * push (data only, ADR 13) and the same message over the live connection (LiveJobs) alike. One
+ * notification per job, showing its latest news.
  */
 class JobNotifications(
     private val context: Context,
@@ -43,7 +42,7 @@ class JobNotifications(
     ) {
         if (!notificationsAllowed(context)) return
         val jobId = data[PushRouting.JOB_ID]
-        // The same extras as a tray notification from FCM, so MainActivity routes both alike.
+        // MainActivity routes the tap by these (PushRouting).
         val open =
             Intent(context, MainActivity::class.java)
                 .putExtra(PushRouting.TYPE, data[PushRouting.TYPE])
@@ -77,7 +76,6 @@ class JobNotifications(
     }
 
     companion object {
-        /** api/src/modules/push/push-sender.ts ANDROID_CHANNEL_ID. */
         const val CHANNEL_ID = "jobs"
     }
 }

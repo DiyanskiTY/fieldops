@@ -77,24 +77,31 @@ const OWNER_FILE = '.database';
 export function claimUploadDir(uploadDir: string, database: string): void {
   mkdirSync(uploadDir, { recursive: true });
   const ownerFile = path.join(uploadDir, OWNER_FILE);
-  let owner: string;
   try {
-    owner = readFileSync(ownerFile, 'utf8').trim();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    // Created only if it is not there: of two processes starting together, one claims the folder
+    // and the other reads its claim.
     writeFileSync(
       ownerFile,
       `${database}
 `,
+      { flag: 'wx' },
     );
     return;
+  } catch (error) {
+    if (!hasErrorCode(error, 'EEXIST')) throw error;
   }
+  const owner = readFileSync(ownerFile, 'utf8').trim();
   if (owner !== database) {
     throw new Error(
       `UPLOAD_DIR ${uploadDir} holds the files of database ${owner}, not ${database}: ` +
         'give each database its own UPLOAD_DIR',
     );
   }
+}
+
+/** A Node error with this code (EEXIST, ENOENT, ...). */
+function hasErrorCode(error: unknown, code: string): boolean {
+  return error instanceof Error && 'code' in error && error.code === code;
 }
 
 export interface FileStore {

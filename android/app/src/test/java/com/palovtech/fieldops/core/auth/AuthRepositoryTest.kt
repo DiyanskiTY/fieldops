@@ -3,17 +3,20 @@ package com.palovtech.fieldops.core.auth
 import com.palovtech.fieldops.core.api.ApiException
 import com.palovtech.fieldops.push.DeviceRegistration
 import com.palovtech.fieldops.push.PushTokens
+import com.palovtech.fieldops.shift.ShiftTracker
 import com.palovtech.fieldops.support.DISPATCHER
 import com.palovtech.fieldops.support.FakeFieldOpsApi
 import com.palovtech.fieldops.support.OTHER_TECH
+import com.palovtech.fieldops.support.RecordingSends
 import com.palovtech.fieldops.support.TECH
 import com.palovtech.fieldops.support.TestClock
 import com.palovtech.fieldops.support.TestDataStores
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,22 +33,32 @@ class AuthRepositoryTest {
         }
     private val pushToken = "fcm-token-0123456789abcdef"
     private val clears = mutableListOf<Long?>()
+
+    /** Whether the session still had a token when the phone was wiped, wipe by wipe. */
+    private val wipedWithToken = mutableListOf<Boolean>()
+    private val wiped = CompletableDeferred<Unit>()
     private lateinit var session: Session
     private lateinit var auth: AuthRepository
+    private lateinit var shift: ShiftTracker
 
-    private suspend fun start() {
-        session =
-            Session(
-                stores.open(),
-                TestClock(Instant.parse("2026-12-04T08:00:00Z")),
-                stores.writes,
-            )
+    /** [appScope] is where sign-out runs: the app's own scope, not the screen's. */
+    private suspend fun CoroutineScope.start(appScope: CoroutineScope = this) {
+        val clock = TestClock(Instant.parse("2026-12-04T08:00:00Z"))
+        session = Session(stores.open(), clock, stores.writes)
         session.load()
+        shift = ShiftTracker(stores.open("shift"), api, session, RecordingSends(), clock)
+        api.token = { session.token }
         val tokens =
             object : PushTokens {
                 override suspend fun current() = pushToken
             }
-        auth = AuthRepository(api, session, { clears += session.dataOwner() }, DeviceRegistration(api, tokens))
+        val localData =
+            LocalData {
+                clears += session.dataOwner()
+                wipedWithToken += session.token != null
+                if (clears.size > 1) wiped.complete(Unit)
+            }
+        auth = AuthRepository(api, session, localData, DeviceRegistration(api, tokens), shift, appScope)
     }
 
     @Test
@@ -113,16 +126,44 @@ class AuthRepositoryTest {
         }
 
     @Test
-    fun `signing out stops push while the token still works, then forgets everything`() =
+    fun `signing out stops push while the token still works, ends the session, then forgets everything`() =
         runTest {
             start()
             auth.signIn(TECH.email, "secret")
             api.calls.clear()
 
             auth.signOut()
-            assertEquals(listOf("unregister $pushToken"), api.calls)
+            assertEquals(listOf("unregister $pushToken"), api.calls.filterNot { it.startsWith("shift") })
             assertTrue(api.devices.isEmpty())
-            assertEquals(listOf(null, TECH.id), clears)
+            assertEquals(SessionState.SignedOut(), session.state.value)
+            // Wiped only once the session has ended: a load still on its way can no longer put anything back.
+            assertEquals("signing in, then signing out", listOf(false, false), wipedWithToken)
+            assertEquals(2, clears.size)
+        }
+
+    @Test
+    fun `signing out ends the shift while the token still works`() =
+        runTest {
+            start()
+            auth.signIn(TECH.email, "secret")
+            shift.start()
+
+            auth.signOut()
+            // The API answers only while the session has its token: the shift ended before it went.
+            assertFalse(api.onShift)
+        }
+
+    @Test
+    fun `sign-out finishes even when the screen that started it goes away`() =
+        runTest {
+            start(appScope = backgroundScope)
+            auth.signIn(TECH.email, "secret")
+
+            val screen = launch { auth.signOut() }
+            api.onCall["unregister"] = { screen.cancel() }
+            screen.join()
+
+            wiped.await()
             assertEquals(SessionState.SignedOut(), session.state.value)
         }
 

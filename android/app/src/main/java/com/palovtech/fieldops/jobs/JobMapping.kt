@@ -1,6 +1,7 @@
 package com.palovtech.fieldops.jobs
 
 import com.palovtech.fieldops.core.api.FileLinks
+import com.palovtech.fieldops.core.api.JobAction
 import com.palovtech.fieldops.core.api.JobDetailDto
 import com.palovtech.fieldops.core.api.JobStatus
 import com.palovtech.fieldops.core.api.JobSummaryDto
@@ -34,7 +35,8 @@ internal fun JobSummaryDto.toEntity(extras: JobExtras?): JobEntity =
         siteLat = site.lat,
         siteLng = site.lng,
         updatedAt = updatedAt,
-        allowedActions = allowedActions,
+        // An action of a newer API is never offered.
+        allowedActions = allowedActions - JobAction.UNKNOWN,
         extras = extras,
     )
 
@@ -81,6 +83,8 @@ internal fun project(
     job: JobEntity,
     queued: List<OutboxEntity>,
 ): Projection {
+    // A status of a newer API: the app cannot tell what follows it, so it offers nothing.
+    if (job.status == JobStatus.UNKNOWN) return Projection(job.status, emptySet())
     if (queued.isEmpty()) {
         // Nothing pending: the API's allowedActions are the authority.
         return Projection(job.status, TechnicianAction.entries.filter { it.wire in job.allowedActions }.toSet())

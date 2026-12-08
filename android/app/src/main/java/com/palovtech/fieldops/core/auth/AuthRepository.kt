@@ -2,8 +2,12 @@ package com.palovtech.fieldops.core.auth
 
 import com.palovtech.fieldops.core.api.ApiException
 import com.palovtech.fieldops.core.api.FieldOpsApi
+import com.palovtech.fieldops.core.api.LoginResponse
 import com.palovtech.fieldops.core.api.Role
 import com.palovtech.fieldops.push.DeviceRegistration
+import com.palovtech.fieldops.shift.ShiftTracker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import java.io.IOException
 
 /** Everything stored on the phone for the signed-in technician: their jobs, unsent changes and photos. */
@@ -34,14 +38,32 @@ class AuthRepository(
     private val session: Session,
     private val localData: LocalData,
     private val devices: DeviceRegistration,
+    private val shift: ShiftTracker,
+    /** The app's own scope: a sign-out goes to the end even when the screen that asked for it goes away. */
+    private val scope: CoroutineScope,
 ) {
     suspend fun signIn(
         email: String,
         password: String,
-    ): SignInResult {
+    ): SignInResult = signInWith { api.login(email.trim(), password) }
+
+    /** Whether the API offers its demo technician (GET /client-config); not when it cannot be asked. */
+    suspend fun demoOffered(): Boolean =
+        try {
+            api.clientConfig().demoLogin
+        } catch (_: IOException) {
+            false
+        } catch (_: ApiException) {
+            false
+        }
+
+    /** As the demo technician, without a password (the public demo, and development). */
+    suspend fun signInAsDemo(): SignInResult = signInWith { api.demoLogin(Role.TECHNICIAN) }
+
+    private suspend fun signInWith(call: suspend () -> LoginResponse): SignInResult {
         val login =
             try {
-                api.login(email.trim(), password)
+                call()
             } catch (_: IOException) {
                 return SignInResult.Offline
             } catch (e: ApiException) {
@@ -62,10 +84,19 @@ class AuthRepository(
         return SignInResult.SignedIn
     }
 
-    /** Signs out even when the API cannot be reached; the phone keeps nothing of the technician's. */
-    suspend fun signOut() {
-        devices.unregister()
-        localData.clear()
-        session.signOut()
-    }
+    /**
+     * Signs out even when the API cannot be reached; the phone keeps nothing of the technician's.
+     * First what needs the token (the shift ends, push off), then the session ends (no request
+     * carries the token any more, and live updates and the location service stop), then the phone
+     * is wiped: a load still on its way can no longer put the jobs back. Runs to the end in the
+     * app's scope.
+     */
+    suspend fun signOut() =
+        scope
+            .async {
+                shift.stop()
+                devices.unregister()
+                session.signOut()
+                localData.clear()
+            }.await()
 }

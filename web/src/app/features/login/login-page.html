@@ -67,18 +67,24 @@
         />
       </form>
 
-      @if (demoAccounts.length > 0) {
+      @if (clientConfig()?.demoLogin) {
         <div class="mt-6 border-t border-surface pt-4" data-testid="demo-accounts">
-          <p class="mb-2 text-xs text-muted-color">Development: sign in with the demo data</p>
+          @if (clientConfig()?.demoMode) {
+            <p class="mb-2 text-xs text-muted-color" data-testid="demo-notice">
+              A demo with made-up data that comes back every night. Try it without an account:
+            </p>
+          } @else {
+            <p class="mb-2 text-xs text-muted-color">Sign in as the demo data's users:</p>
+          }
           <div class="flex gap-2">
-            @for (account of demoAccounts; track account.email) {
+            @for (demo of demoRoles; track demo.role) {
               <p-button
-                [label]="account.label"
+                [label]="demo.label"
                 severity="secondary"
                 [outlined]="true"
                 size="small"
                 [disabled]="submitting()"
-                (onClick)="signInAs(account)"
+                (onClick)="tryAs(demo.role)"
               />
             }
           </div>

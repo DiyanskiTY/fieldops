@@ -18,10 +18,11 @@ export function createPushDelivery(deps: {
 }): JobChangeListener {
   const { db, sender, logger, timeZone } = deps;
 
-  async function deliver({ userId, title, body, data }: PushMessage): Promise<void> {
+  async function deliver(message: PushMessage): Promise<void> {
+    const { userId } = message;
     const tokens = await db<DeviceRow>('devices').where({ user_id: userId }).pluck('fcm_token');
     if (tokens.length === 0) return;
-    const { invalidTokens } = await sender.send(tokens, { title, body, data });
+    const { invalidTokens } = await sender.send(tokens, message);
     if (invalidTokens.length > 0) {
       await db('devices').whereIn('fcm_token', invalidTokens).del();
       logger.info({ userId, removed: invalidTokens.length }, 'Forgot phones FCM no longer knows');

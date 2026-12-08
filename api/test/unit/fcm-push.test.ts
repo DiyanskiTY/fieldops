@@ -1,8 +1,10 @@
 import type { BatchResponse, MulticastMessage } from 'firebase-admin/messaging';
 import { describe, expect, it } from 'vitest';
+import type { PushMessage } from '../../src/modules/push/push-rules.js';
 import { createFcmPushSender, noPush } from '../../src/modules/push/push-sender.js';
 
-const NOTIFICATION = {
+const NOTIFICATION: PushMessage = {
+  userId: 7,
   title: 'New job: Boiler annual service',
   body: 'Hotel Vereya Garden · 3 Dec, 09:00–11:00',
   data: { type: 'job.assigned', jobId: '12' },
@@ -30,16 +32,23 @@ function fakeMessaging(errorCodes: Record<string, string> = {}) {
 }
 
 describe('FCM push sender', () => {
-  it('sends one multicast with the notification, the data and the Android channel', async () => {
+  it('sends one multicast of data only, for the app to show, naming whom it is for', async () => {
     const messaging = fakeMessaging();
     const result = await createFcmPushSender(messaging).send(['a', 'b'], NOTIFICATION);
     expect(result).toEqual({ invalidTokens: [] });
+    // No notification block: the phone never draws one itself, so the app shows one per job
+    // (as for live updates) and shows nothing once its user has signed out.
     expect(messaging.calls).toEqual([
       {
         tokens: ['a', 'b'],
-        notification: { title: NOTIFICATION.title, body: NOTIFICATION.body },
-        data: NOTIFICATION.data,
-        android: { priority: 'high', notification: { channelId: 'jobs' } },
+        data: {
+          type: 'job.assigned',
+          jobId: '12',
+          userId: '7',
+          title: NOTIFICATION.title,
+          body: NOTIFICATION.body,
+        },
+        android: { priority: 'high' },
       },
     ]);
   });

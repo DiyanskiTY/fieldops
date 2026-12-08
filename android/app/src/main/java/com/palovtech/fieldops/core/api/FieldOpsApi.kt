@@ -37,6 +37,19 @@ interface FieldOpsApi {
     suspend fun registerDevice(token: String)
 
     suspend fun unregisterDevice(token: String)
+
+    /** Before sign-in: whether to offer the demo. */
+    suspend fun clientConfig(): ClientConfigDto
+
+    /** The demo technician (or dispatcher), where the API offers it. */
+    suspend fun demoLogin(role: Role): LoginResponse
+
+    suspend fun startShift()
+
+    suspend fun stopShift()
+
+    /** During a shift only: off shift the API answers 409. */
+    suspend fun reportLocation(reading: LocationReading)
 }
 
 /** GET /jobs: windows ending after [from] and starting before [to], in any of [statuses] (all when empty). */
@@ -71,6 +84,12 @@ class ApiException(
     val details: List<FieldIssue> = emptyList(),
     cause: Throwable? = null,
 ) : Exception(message, cause) {
+    /**
+     * Not the request's fault: the API was busy or failing (429, 5xx), or answered something the app
+     * could not read. The same request may go again later (an opId makes that safe).
+     */
+    val isTemporary: Boolean get() = status == 0 || status == 429 || status in 500..599
+
     companion object {
         const val UNAUTHORIZED = "UNAUTHORIZED"
         const val INVALID_CREDENTIALS = "INVALID_CREDENTIALS"

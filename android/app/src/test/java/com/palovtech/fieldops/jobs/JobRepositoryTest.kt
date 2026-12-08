@@ -7,6 +7,7 @@ import com.palovtech.fieldops.core.api.ApiException
 import com.palovtech.fieldops.core.api.EventDto
 import com.palovtech.fieldops.core.api.EventKind
 import com.palovtech.fieldops.core.api.FileLinks
+import com.palovtech.fieldops.core.api.JobAction
 import com.palovtech.fieldops.core.api.JobDetailDto
 import com.palovtech.fieldops.core.api.JobStatus
 import com.palovtech.fieldops.core.api.PersonRef
@@ -15,6 +16,7 @@ import com.palovtech.fieldops.core.db.ChangeKind
 import com.palovtech.fieldops.core.db.FieldOpsDatabase
 import com.palovtech.fieldops.core.db.NoticeReason
 import com.palovtech.fieldops.support.FakeFieldOpsApi
+import com.palovtech.fieldops.support.RecordingSends
 import com.palovtech.fieldops.support.TestClock
 import com.palovtech.fieldops.support.sampleJob
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +49,7 @@ class JobRepositoryTest {
 
     private val clock = TestClock(Instant.parse("2026-12-04T08:00:00Z"))
     private val api = FakeFieldOpsApi()
+    private val sends = RecordingSends()
     private lateinit var db: FieldOpsDatabase
     private lateinit var files: File
     private lateinit var repo: JobRepository
@@ -60,7 +63,7 @@ class JobRepositoryTest {
                     FieldOpsDatabase::class.java,
                 ).build()
         files = temp.newFolder("files")
-        repo = JobRepository(db, api, clock, files, FileLinks("http://10.0.2.2:3200/api/"))
+        repo = JobRepository(db, api, clock, files, FileLinks("http://10.0.2.2:3200/api/"), sends)
     }
 
     @After
@@ -126,17 +129,23 @@ class JobRepositoryTest {
             serve(sampleJob(1))
             repo.refresh()
 
-            assertEquals(SubmitResult.SENT, repo.submit(1, JobChange.Start))
-            val job = screen(1)
-            assertEquals(JobStatus.EN_ROUTE, job.status)
-            assertEquals(setOf(TechnicianAction.ARRIVE), job.allowed)
-            assertEquals(0, job.pendingChanges)
+            assertEquals(SubmitResult.QUEUED, repo.submit(1, JobChange.Start))
+            assertEquals("sending is asked for at once", 1, sends.requests)
+            val waiting = screen(1)
+            assertEquals(JobStatus.EN_ROUTE, waiting.status)
+            assertEquals(setOf(TechnicianAction.ARRIVE), waiting.allowed)
+            assertEquals(1, waiting.pendingChanges)
+            assertTrue("nothing goes before the sender runs", acts().isEmpty())
+
+            assertEquals(SendResult.ALL_SENT, repo.sendQueued())
+            assertEquals(0, screen(1).pendingChanges)
             assertEquals(JobStatus.EN_ROUTE, api.jobs.getValue(1).status)
-            assertEquals(
-                "the next change carries the API's new updatedAt",
-                SubmitResult.SENT,
-                repo.submit(1, JobChange.Arrive),
-            )
+
+            // The next change carries the API's new updatedAt.
+            repo.submit(1, JobChange.Arrive)
+            assertEquals(SendResult.ALL_SENT, repo.sendQueued())
+            assertEquals(JobStatus.IN_PROGRESS, api.jobs.getValue(1).status)
+            assertTrue(repo.observeNotices().first().isEmpty())
         }
 
     @Test
@@ -171,7 +180,8 @@ class JobRepositoryTest {
             repo.refresh()
             api.loseNextAnswer = true
 
-            assertEquals(SubmitResult.QUEUED, repo.submit(1, JobChange.Start))
+            repo.submit(1, JobChange.Start)
+            assertEquals(SendResult.RETRY_LATER, repo.sendQueued())
             assertEquals("the API applied it", JobStatus.EN_ROUTE, api.jobs.getValue(1).status)
 
             assertEquals(RefreshResult.Done, repo.refresh())
@@ -193,6 +203,7 @@ class JobRepositoryTest {
             }
 
             repo.submit(1, JobChange.AddPhoto(capture(), clock.instant()))
+            repo.sendQueued()
             withContext(Dispatchers.Default) {
                 withTimeout(5_000) { while (seen.last().singleOrNull() !is JobPhoto.Sent) delay(10) }
             }
@@ -269,6 +280,29 @@ class JobRepositoryTest {
         }
 
     @Test
+    fun `a photo whose file is gone is dropped with what followed it, and the technician is told`() =
+        runTest {
+            serve(sampleJob(1, JobStatus.IN_PROGRESS))
+            repo.refresh(1)
+            api.offline = true
+            repo.submit(1, JobChange.AddPhoto(capture(), clock.instant()))
+            repo.submit(1, JobChange.Complete("Ivan Petrov", null, byteArrayOf(9)))
+            // Cleared by the phone or a cleaner app while it waited.
+            files.walkTopDown().filter { it.extension == "jpg" }.forEach { it.delete() }
+
+            api.offline = false
+            api.calls.clear()
+            assertEquals(RefreshResult.Done, repo.refresh())
+            val notice = repo.observeNotices().first().single()
+            assertEquals(ChangeKind.PHOTO, notice.change)
+            assertEquals(NoticeReason.LOST, notice.reason)
+            assertEquals(1, notice.alsoDropped)
+            assertTrue("nothing was sent", acts().isEmpty())
+            assertEquals(0, screen(1).pendingChanges)
+            assertEquals(JobStatus.IN_PROGRESS, screen(1).status)
+        }
+
+    @Test
     fun `a job taken away while a change waited leaves the phone, and the technician is told`() =
         runTest {
             serve(sampleJob(1))
@@ -289,6 +323,46 @@ class JobRepositoryTest {
             )
             assertNull(repo.observeJob(1).first())
             assertTrue(day().today.isEmpty())
+        }
+
+    @Test
+    fun `a job taken away stays while a change made meanwhile waits, and each refusal names the job`() =
+        runTest {
+            serve(sampleJob(1))
+            repo.refresh()
+            api.offline = true
+            repo.submit(1, JobChange.Start)
+            api.jobs.remove(1)
+            api.offline = false
+            api.onCall["job 1"] = {
+                // While the refused start's job is loaded again, the technician taps Start once more.
+                backgroundScope.launch { repo.submit(1, JobChange.Start) }
+                repo.observeJob(1).first { it?.pendingChanges == 1 }
+            }
+
+            repo.refresh()
+
+            val notices = repo.observeNotices().first()
+            assertEquals(listOf("Job 1", "Job 1"), notices.map { it.jobTitle })
+            assertNull(repo.observeJob(1).first())
+        }
+
+    @Test
+    fun `a job in a status of a newer API is listed, and offers nothing to do`() =
+        runTest {
+            serve(
+                sampleJob(1).copy(
+                    status = JobStatus.UNKNOWN,
+                    allowedActions = listOf(JobAction.UNKNOWN, JobAction.START),
+                ),
+            )
+            repo.refresh()
+
+            val job = screen(1)
+            assertEquals(JobStatus.UNKNOWN, job.status)
+            assertEquals(emptySet<TechnicianAction>(), job.allowed)
+            assertEquals(SubmitResult.NOT_ALLOWED, repo.submit(1, JobChange.Start))
+            assertEquals(listOf(1L), day().today.map { it.id })
         }
 
     @Test
@@ -317,6 +391,7 @@ class JobRepositoryTest {
             }
 
             repo.refresh()
+            repo.sendQueued()
 
             // The load left the job alone, so the start goes with the updatedAt the technician saw
             // and the API sees the conflict. (Had the load replaced the job, the start would pass.)
@@ -367,8 +442,14 @@ class JobRepositoryTest {
             serve(sampleJob(1))
             repo.refresh()
 
+            repo.submit(1, JobChange.Start)
             api.failOnce["act"] = ApiException(503, "UPSTREAM_UNAVAILABLE", "Try again")
-            assertEquals(SubmitResult.QUEUED, repo.submit(1, JobChange.Start))
+            assertEquals(SendResult.RETRY_LATER, repo.sendQueued())
+            api.failOnce["act"] = ApiException(401, ApiException.UNAUTHORIZED, "Sign in again")
+            assertEquals(SendResult.SIGNED_OUT, repo.sendQueued())
+            api.offline = true
+            assertEquals(SendResult.RETRY_LATER, repo.sendQueued())
+            api.offline = false
             api.failOnce["act"] = ApiException(401, ApiException.UNAUTHORIZED, "Sign in again")
             assertEquals(RefreshResult.SessionExpired, repo.refresh())
             assertEquals(1, screen(1).pendingChanges)
@@ -425,6 +506,7 @@ class JobRepositoryTest {
             assertEquals("Replaced the filter.", screen(1).notes)
 
             repo.submit(1, JobChange.Complete("Ivan Petrov", screen(1).notes, byteArrayOf(9)))
+            repo.sendQueued()
             assertEquals("", screen(1).notes)
             assertEquals(
                 "Replaced the filter.",
@@ -464,7 +546,7 @@ class JobRepositoryTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val onDisk = Room.databaseBuilder(context, FieldOpsDatabase::class.java, "trace.db").build()
             try {
-                val repo = JobRepository(onDisk, api, clock, files, FileLinks("http://10.0.2.2:3200/api/"))
+                val repo = JobRepository(onDisk, api, clock, files, FileLinks("http://10.0.2.2:3200/api/"), sends)
                 serve(sampleJob(1, title = "Boiler at Ivelina's"))
                 repo.refresh()
                 repo.saveNotes(1, "Ivelina's boiler leaks")

@@ -9,6 +9,7 @@ import com.palovtech.fieldops.jobs.JobRepository
 import com.palovtech.fieldops.jobs.Notice
 import com.palovtech.fieldops.jobs.RefreshResult
 import com.palovtech.fieldops.jobs.TechnicianDay
+import com.palovtech.fieldops.shift.ShiftTracker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +38,8 @@ data class TodayUiState(
     val notices: List<Notice> = emptyList(),
     val refreshing: Boolean = false,
     val message: TodayMessage? = null,
+    /** The technician's shift: their position goes to the dispatcher while it is on. */
+    val onShift: Boolean = false,
 ) {
     /** Jobs with changes the API does not have yet (signing out would lose them). */
     val jobsWithUnsentChanges: Int
@@ -53,6 +56,7 @@ class TodayViewModel
         private val jobs: JobRepository,
         private val auth: AuthRepository,
         session: Session,
+        private val shift: ShiftTracker,
     ) : ViewModel() {
         private val refreshing = MutableStateFlow(false)
         private val message = MutableStateFlow<TodayMessage?>(null)
@@ -72,7 +76,17 @@ class TodayViewModel
                     refreshing = refreshing,
                     message = message,
                 )
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
+            }.combine(shift.onShift) { state, onShift -> state.copy(onShift = onShift) }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
+
+        /** Once the app may use the phone's location (the screen asks first). */
+        fun startShift() {
+            viewModelScope.launch { shift.start() }
+        }
+
+        fun endShift() {
+            viewModelScope.launch { shift.stop() }
+        }
 
         /** Sends what is queued and loads the day (on resume, and on pull). */
         fun refresh() {

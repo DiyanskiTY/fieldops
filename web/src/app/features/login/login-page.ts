@@ -1,11 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  isDevMode,
-  signal,
-} from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -13,26 +7,21 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { PasswordModule } from 'primeng/password';
-import { finalize } from 'rxjs';
+import { catchError, finalize, Observable, of } from 'rxjs';
 
 import { toApiError } from '../../core/api/api-error';
-import type { User } from '../../core/api/models';
+import type { ClientConfig, User } from '../../core/api/models';
 import { homeFor, safeReturnUrl } from '../../core/auth/auth-guards';
 import { AuthSession } from '../../core/auth/auth-session';
 import { BrandMark } from '../../shared/brand-mark';
 
-export interface DemoAccount {
-  label: string;
-  email: string;
-}
+export const CLIENT_CONFIG_URL = '/api/client-config';
 
-/** The accounts of the demo data (npm run db:seed in api/), offered in development builds only. */
-export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
-  { label: 'Dispatcher', email: 'dispatcher@fieldops.local' },
-  { label: 'Technician', email: 'tech1@fieldops.local' },
-];
-/** The seed's default SEED_DEMO_PASSWORD. */
-export const DEMO_PASSWORD = 'demo1234';
+/** The demo accounts the API signs in without a password, where it offers that (GET /client-config). */
+const DEMO_ROLES = [
+  { label: 'Dispatcher', role: 'dispatcher' },
+  { label: 'Technician', role: 'technician' },
+] as const;
 
 /** Sign-in form, outside the dispatcher's layout. */
 @Component({
@@ -58,7 +47,14 @@ export class LoginPage {
     password: ['', Validators.required],
   });
 
-  protected readonly demoAccounts = isDevMode() ? DEMO_ACCOUNTS : [];
+  /** Null until the API answers, and when it cannot: then no demo sign-in is offered. */
+  protected readonly clientConfig = toSignal(
+    inject(HttpClient)
+      .get<ClientConfig>(CLIENT_CONFIG_URL)
+      .pipe(catchError(() => of(null))),
+    { initialValue: null },
+  );
+  protected readonly demoRoles = DEMO_ROLES;
   protected readonly submitting = signal(false);
   protected readonly submitted = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -68,9 +64,10 @@ export class LoginPage {
     return this.submitted() && this.form.controls[control].invalid;
   }
 
-  protected signInAs(account: DemoAccount): void {
-    this.form.setValue({ email: account.email, password: DEMO_PASSWORD });
-    this.submit();
+  protected tryAs(role: (typeof DEMO_ROLES)[number]['role']): void {
+    if (!this.submitting()) {
+      this.signIn(this.session.loginAsDemo(role));
+    }
   }
 
   protected submit(): void {
@@ -79,15 +76,16 @@ export class LoginPage {
       return;
     }
     const { email, password } = this.form.getRawValue();
+    this.signIn(this.session.login(email, password));
+  }
+
+  private signIn(user: Observable<User>): void {
     this.submitting.set(true);
     this.error.set(null);
-    this.session
-      .login(email, password)
-      .pipe(finalize(() => this.submitting.set(false)))
-      .subscribe({
-        next: (user) => void this.router.navigateByUrl(this.destinationFor(user)),
-        error: (error: unknown) => this.error.set(describeLoginError(error)),
-      });
+    user.pipe(finalize(() => this.submitting.set(false))).subscribe({
+      next: (user) => void this.router.navigateByUrl(this.destinationFor(user)),
+      error: (error: unknown) => this.error.set(describeLoginError(error)),
+    });
   }
 
   /** Back to the page that sent them here, or their home page. */

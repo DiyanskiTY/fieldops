@@ -2,9 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { map, Observable } from 'rxjs';
 
-import type { LoginRequest, LoginResponse, User } from '../api/models';
+import type { DemoLoginRequest, LoginRequest, LoginResponse, User } from '../api/models';
 
 export const LOGIN_URL = '/api/auth/login';
+export const DEMO_LOGIN_URL = '/api/auth/demo';
 export const AUTH_STORAGE_KEY = 'fieldops.session';
 
 interface StoredSession {
@@ -32,7 +33,17 @@ export class AuthSession {
 
   login(email: string, password: string): Observable<User> {
     const body: LoginRequest = { email, password };
-    return this.http.post<LoginResponse>(LOGIN_URL, body).pipe(
+    return this.signIn(this.http.post<LoginResponse>(LOGIN_URL, body));
+  }
+
+  /** As the demo dispatcher or technician, without a password: in development and on the public demo. */
+  loginAsDemo(role: DemoLoginRequest['role']): Observable<User> {
+    const body: DemoLoginRequest = { role };
+    return this.signIn(this.http.post<LoginResponse>(DEMO_LOGIN_URL, body));
+  }
+
+  private signIn(answer: Observable<LoginResponse>): Observable<User> {
+    return answer.pipe(
       map((response) => {
         this.save({
           accessToken: response.accessToken,

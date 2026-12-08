@@ -3,6 +3,7 @@ package com.palovtech.fieldops.support
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import com.palovtech.fieldops.jobs.SendRequests
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +18,16 @@ import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+
+/** Counts the requests to send the outbox; the test sends when it wants (JobRepository.sendQueued). */
+class RecordingSends : SendRequests {
+    var requests = 0
+        private set
+
+    override fun request() {
+        requests++
+    }
+}
 
 /** A clock the test moves by hand, in the company's time zone. */
 class TestClock(

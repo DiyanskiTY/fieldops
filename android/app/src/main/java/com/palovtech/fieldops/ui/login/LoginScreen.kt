@@ -57,7 +57,7 @@ fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
         password = viewModel.password,
         canSubmit = viewModel.canSubmit,
         onSignIn = viewModel::signIn,
-        onDemo = viewModel::useDemo,
+        onDemo = viewModel::tryDemo,
     )
 }
 
@@ -68,7 +68,7 @@ fun LoginContent(
     password: TextFieldState,
     canSubmit: Boolean,
     onSignIn: () -> Unit,
-    onDemo: (DemoAccount) -> Unit,
+    onDemo: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
@@ -124,19 +124,15 @@ fun LoginContent(
                     Text(stringResource(R.string.login_sign_in))
                 }
             }
-            if (state.demoAccounts.isNotEmpty()) {
+            if (state.demoOffered) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     stringResource(R.string.login_demo),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                state.demoAccounts.forEach { account ->
-                    OutlinedButton(
-                        onClick = { onDemo(account) },
-                        enabled = !state.busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(account.name) }
+                OutlinedButton(onClick = onDemo, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.login_try_demo))
                 }
             }
         }

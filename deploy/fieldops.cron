@@ -1,0 +1,11 @@
+# FieldOps' nightly jobs. Install with (docs/deploy.md, step 7):
+#   sudo install -m 644 /opt/fieldops/deploy/fieldops.cron /etc/cron.d/fieldops
+# Times are in the server's time zone, UTC on a new Hetzner server: 00:45 and 01:15 UTC are
+# 02:45 and 03:15 in Bulgaria in winter, after ImotSync's 00:30 backup and 01:00 reset. Output goes
+# to the system journal: journalctl -t fieldops-backup, journalctl -t fieldops-reset
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# m  h  dom mon dow  user    command
+45   0  *   *   *    deploy  bash /opt/fieldops/deploy/backup-db.sh 2>&1 | logger -t fieldops-backup
+15   1  *   *   *    deploy  bash /opt/fieldops/deploy/demo-reset.sh 2>&1 | logger -t fieldops-reset

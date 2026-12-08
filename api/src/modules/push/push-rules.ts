@@ -1,4 +1,4 @@
-import type { JobChange, JobField } from '../jobs/jobs.js';
+import type { JobAspect, JobChange } from '../jobs/jobs.js';
 
 /*
  * Who hears about a job change on their phone, and what the notification says. Pure: it is
@@ -33,29 +33,15 @@ function whereAndWhen(job: JobChange['job'], timeZone: string): string {
   return `${job.customer.name} · ${day.format(start)}, ${time.format(start)}–${time.format(end)}`;
 }
 
-/** An edit's fields as the technician hears of them, in this order. */
-const EDIT_WORDS: readonly [string, readonly JobField[]][] = [
-  ['time', ['windowStart', 'windowEnd']],
-  ['address', ['siteAddress', 'siteLat', 'siteLng']],
-  ['customer', ['customerId']],
-  ['details', ['title', 'description']],
-  ['priority', ['priority']],
-];
-
 /** "Time and address changed"; null when the edit changed nothing. */
-function whatChanged(edited: readonly JobField[]): string | null {
-  const words = EDIT_WORDS.filter(([, fields]) => fields.some((field) => edited.includes(field)));
-  if (words.length === 0) return null;
-  const list = new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(
-    words.map(([word]) => word),
-  );
+function whatChanged(edited: readonly JobAspect[]): string | null {
+  if (edited.length === 0) return null;
+  const list = new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(edited);
   return `${list.charAt(0).toUpperCase()}${list.slice(1)} changed`;
 }
 
-export function pushesFor(
-  { job, kind, previousTechnicianId, edited }: JobChange,
-  timeZone: string,
-): PushMessage[] {
+export function pushesFor(change: JobChange, timeZone: string): PushMessage[] {
+  const { job, previousTechnicianId } = change;
   const message = (
     userId: number,
     type: PushType,
@@ -72,7 +58,7 @@ export function pushesFor(
   };
   const technicianId = job.technician?.id ?? null;
 
-  switch (kind) {
+  switch (change.kind) {
     case 'assign': {
       const messages =
         technicianId === null ? [] : [message(technicianId, 'job.assigned', 'New job')];
@@ -88,7 +74,7 @@ export function pushesFor(
     case 'cancel':
       return technicianId === null ? [] : [message(technicianId, 'job.cancelled', 'Job cancelled')];
     case 'edit': {
-      const changes = whatChanged(edited);
+      const changes = whatChanged(change.edited);
       return technicianId === null || changes === null
         ? []
         : [message(technicianId, 'job.changed', 'Job changed', changes)];

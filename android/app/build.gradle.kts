@@ -27,6 +27,28 @@ val apiUrl: String =
 require(apiUrl.endsWith("/api/")) { "fieldops.apiUrl must end with /api/, got $apiUrl" }
 
 /*
+ * The release's version: -Pfieldops.version=1.2.3 (CI takes it from the tag v1.2.3), with the
+ * version code 10203, so every release installs over the one before.
+ */
+val version: String = providers.gradleProperty("fieldops.version").orNull ?: "0.5.0"
+val versionParts =
+    requireNotNull(Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(version)) {
+        "fieldops.version must look like 1.2.3, got $version"
+    }.destructured.toList().map(String::toInt)
+
+/*
+ * The release key: the keystore file and its passwords from the environment (CI's secrets) or
+ * Gradle properties, never from the repository. A release is not built without them.
+ */
+val signingKeys =
+    listOf("FIELDOPS_KEYSTORE_FILE", "FIELDOPS_KEYSTORE_PASSWORD", "FIELDOPS_KEY_ALIAS", "FIELDOPS_KEY_PASSWORD")
+val signing: Map<String, String> =
+    signingKeys
+        .mapNotNull { key ->
+            (providers.environmentVariable(key).orNull ?: providers.gradleProperty(key).orNull)?.let { key to it }
+        }.toMap()
+
+/*
  * Push needs the Firebase project's google-services.json (never committed). Without it the app
  * builds and runs with push off, which is what CI does.
  */
@@ -44,15 +66,29 @@ android {
         applicationId = "com.palovtech.fieldops"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.4.0"
+        versionCode = versionParts[0] * 10_000 + versionParts[1] * 100 + versionParts[2]
+        versionName = version
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
         buildConfigField("boolean", "PUSH_ENABLED", pushEnabled.toString())
     }
 
+    signingConfigs {
+        if (signing.size == signingKeys.size) {
+            create("release") {
+                storeFile = file(signing.getValue("FIELDOPS_KEYSTORE_FILE"))
+                storePassword = signing.getValue("FIELDOPS_KEYSTORE_PASSWORD")
+                keyAlias = signing.getValue("FIELDOPS_KEY_ALIAS")
+                keyPassword = signing.getValue("FIELDOPS_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -95,13 +131,31 @@ ktlint {
     android.set(false)
 }
 
+// A release goes to phones outside this PC: it talks HTTPS, and it is signed with the release key.
+val missingSigning = signingKeys - signing.keys
+val checkRelease by tasks.registering {
+    // Plain values, not the script's: the configuration cache keeps the task without the script.
+    val url = apiUrl
+    val missing = missingSigning.toList()
+    doLast {
+        require(url.startsWith("https://")) {
+            "A release talks to the API over HTTPS: build it with -Pfieldops.apiUrl=https://<host>/api/ (got $url)"
+        }
+        require(missing.isEmpty()) {
+            "A release is signed with the release key: set $missing (environment or Gradle properties)"
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkRelease) }
+
 // The contract tests read the API's committed snapshots (api/openapi.json, api/workflow.json), its push
-// types, its live event names and the status it takes photos in.
+// types and data, its live event names and the status it takes photos in.
 val apiDir: File = rootProject.file("../api")
 tasks.withType<Test>().configureEach {
     inputs.file(File(apiDir, "openapi.json"))
     inputs.file(File(apiDir, "workflow.json"))
     inputs.file(File(apiDir, "src/modules/push/push-rules.ts"))
+    inputs.file(File(apiDir, "src/modules/push/push-sender.ts"))
     inputs.file(File(apiDir, "src/modules/photos/photos.ts"))
     inputs.file(File(apiDir, "src/modules/realtime/socket-hub.ts"))
     systemProperty("fieldops.apiDir", apiDir.absolutePath)
@@ -127,6 +181,9 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    implementation(libs.work.runtime)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
@@ -141,6 +198,7 @@ dependencies {
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.play.services.location)
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
@@ -156,6 +214,7 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.junit)
     testImplementation(libs.room.testing)
+    testImplementation(libs.work.testing)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
 }

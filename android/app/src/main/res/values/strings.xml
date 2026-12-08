@@ -17,6 +17,7 @@
     <string name="status_in_progress">In progress</string>
     <string name="status_done">Done</string>
     <string name="status_cancelled">Cancelled</string>
+    <string name="status_unknown">Update the app to see this status</string>
 
     <string name="priority_high">High</string>
     <string name="priority_urgent">Urgent</string>
@@ -26,7 +27,8 @@
     <string name="login_email">Email</string>
     <string name="login_password">Password</string>
     <string name="login_sign_in">Sign in</string>
-    <string name="login_demo">Demo technicians (debug build)</string>
+    <string name="login_demo">No account? This server has a demo with made-up jobs.</string>
+    <string name="login_try_demo">Try the demo</string>
     <string name="login_expired">Your session has expired. Sign in again: changes not sent yet are kept.</string>
     <string name="login_error_credentials">Wrong email or password.</string>
     <string name="login_error_dispatcher">This app is for technicians. Dispatchers use the dashboard.</string>
@@ -58,6 +60,7 @@
     <string name="notice_changed">The dispatcher changed this job first. It now shows their version.</string>
     <string name="notice_not_yours">This job is no longer yours.</string>
     <string name="notice_refused">FieldOps refused it: %1$s</string>
+    <string name="notice_lost">Its photo or signature was no longer on the phone.</string>
     <plurals name="notice_also_dropped">
         <item quantity="one">%d later change to this job was dropped with it.</item>
         <item quantity="other">%d later changes to this job were dropped with it.</item>
@@ -86,7 +89,6 @@
     <string name="job_report_waiting">The completion is saved on the phone and goes when you\'re online.</string>
     <string name="job_history">History</string>
     <string name="job_missing">This job is no longer yours, or it was removed.</string>
-    <string name="job_queued">Saved on the phone. It goes when you\'re online.</string>
     <string name="job_offline">Offline: showing the copy saved on this phone.</string>
     <string name="no_maps_app">There is no maps app on this phone.</string>
     <string name="no_dialer">This phone cannot make calls.</string>
@@ -99,6 +101,7 @@
     <string name="event_arrive">Arrived</string>
     <string name="event_complete">Completed</string>
     <string name="event_cancel">Cancelled</string>
+    <string name="event_unknown">Changed</string>
     <string name="event_by">%1$s · %2$s</string>
 
     <!-- Complete -->
@@ -132,4 +135,22 @@
     <string name="notify_allow">Turn on</string>
     <string name="notify_settings">Open settings</string>
     <string name="notify_later">Not now</string>
+    <string name="sync_channel">Sending changes</string>
+    <string name="sync_sending">Sending your changes</string>
+    <string name="shift_channel">Shift</string>
+    <string name="shift_notification_title">On shift</string>
+    <string name="shift_notification_text">Sharing your location with the dispatcher</string>
+    <string name="shift_end">End shift</string>
+    <string name="shift_start">Start shift</string>
+    <string name="shift_settings">Settings</string>
+    <string name="shift_allow">Allow</string>
+    <string name="shift_paused_body">Your location is not shared: FieldOps may no longer use it, or show the notification that says so. Allow both to go on.</string>
+    <string name="shift_off_title">Off shift</string>
+    <string name="shift_off_body">Start your shift to share your location with the dispatcher while you work.</string>
+    <string name="shift_on_title">On shift</string>
+    <string name="shift_on_body">The dispatcher sees where you are until you end your shift.</string>
+    <string name="shift_refused_body">A shift needs your location and its notification, which shows while your location is shared. Allow both to start your shift.</string>
+    <string name="shift_offer_title">Start your shift?</string>
+    <string name="shift_offer_body">The dispatcher sees where you are while your shift is on.</string>
+    <string name="shift_offer_later">Not now</string>
 </resources>

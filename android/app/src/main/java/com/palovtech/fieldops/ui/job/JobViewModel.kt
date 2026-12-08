@@ -12,6 +12,7 @@ import com.palovtech.fieldops.jobs.JobRepository
 import com.palovtech.fieldops.jobs.JobScreen
 import com.palovtech.fieldops.jobs.RefreshResult
 import com.palovtech.fieldops.jobs.SubmitResult
+import com.palovtech.fieldops.shift.ShiftTracker
 import com.palovtech.fieldops.ui.JobRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -29,9 +31,6 @@ import java.time.Instant
 import javax.inject.Inject
 
 sealed interface JobMessage {
-    /** Saved on the phone; it goes when the API can be reached. */
-    data object Queued : JobMessage
-
     data object Offline : JobMessage
 
     data class Failed(
@@ -56,6 +55,8 @@ data class JobUiState(
     /** The job's saved notes draft (the screen shows [JobViewModel.typedNotes] once typing starts). */
     val notes: String = "",
     val message: JobMessage? = null,
+    /** On the way while off shift: the shift is offered, then the navigation opens (shift or not). */
+    val shiftOffer: JobEffect.Navigate? = null,
 )
 
 @HiltViewModel
@@ -64,6 +65,7 @@ class JobViewModel
     constructor(
         savedStateHandle: SavedStateHandle,
         private val jobs: JobRepository,
+        private val shift: ShiftTracker,
     ) : ViewModel() {
         private val jobId = savedStateHandle.toRoute<JobRoute>().id
         private val refreshing = MutableStateFlow(false)
@@ -71,6 +73,7 @@ class JobViewModel
         /** Set once a refresh has answered, so an empty answer from storage means the job is gone. */
         private val loadedOnce = MutableStateFlow(false)
         private val message = MutableStateFlow<JobMessage?>(null)
+        private val shiftOffer = MutableStateFlow<JobEffect.Navigate?>(null)
 
         /**
          * The notes as typed, null until typing starts (the saved draft is shown until then). Compose
@@ -86,13 +89,20 @@ class JobViewModel
         val effects: Flow<JobEffect> = effectChannel.receiveAsFlow()
 
         val state: StateFlow<JobUiState> =
-            combine(jobs.observeJob(jobId), refreshing, loadedOnce, message) { job, refreshing, loadedOnce, message ->
+            combine(jobs.observeJob(jobId), refreshing, loadedOnce, message, shiftOffer) {
+                job,
+                refreshing,
+                loadedOnce,
+                message,
+                shiftOffer,
+                ->
                 JobUiState(
                     job = job,
                     refreshing = refreshing,
                     missing = job == null && loadedOnce && !refreshing,
                     notes = job?.notes.orEmpty(),
                     message = message,
+                    shiftOffer = shiftOffer,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JobUiState(refreshing = true))
 
@@ -121,11 +131,33 @@ class JobViewModel
         fun start() {
             val job = state.value.job ?: return
             viewModelScope.launch {
-                val result = submit(JobChange.Start)
-                if (result == SubmitResult.SENT || result == SubmitResult.QUEUED) {
-                    effectChannel.send(JobEffect.Navigate(job.siteLat, job.siteLng, job.customerName))
+                if (submit(JobChange.Start) == SubmitResult.QUEUED) {
+                    val toSite = JobEffect.Navigate(job.siteLat, job.siteLng, job.customerName)
+                    // The spec's story: on the way, the dispatcher sees the technician move.
+                    if (shift.onShift.value) effectChannel.send(toSite) else shiftOffer.value = toSite
                 }
             }
+        }
+
+        /**
+         * The technician took the offer, and the app may use the phone's location. The navigation
+         * opens once the shift is on, so the location service starts before the maps app covers
+         * the screen; telling the API goes on behind it.
+         */
+        fun acceptShift() {
+            val toSite = shiftOffer.value ?: return
+            shiftOffer.value = null
+            viewModelScope.launch {
+                launch { shift.start() }
+                shift.onShift.first { it }
+                effectChannel.send(toSite)
+            }
+        }
+
+        fun declineShift() {
+            val toSite = shiftOffer.value ?: return
+            shiftOffer.value = null
+            viewModelScope.launch { effectChannel.send(toSite) }
         }
 
         fun arrive() {
@@ -152,9 +184,6 @@ class JobViewModel
             message.value = null
         }
 
-        /** A refused change needs no message: its notice shows on the job. */
-        private suspend fun submit(change: JobChange): SubmitResult =
-            jobs.submit(jobId, change).also { result ->
-                if (result == SubmitResult.QUEUED) message.value = JobMessage.Queued
-            }
+        /** The job shows a change waiting until it is sent; a refused one gets a notice on the job. */
+        private suspend fun submit(change: JobChange): SubmitResult = jobs.submit(jobId, change)
     }

@@ -270,6 +270,7 @@ private fun eventLabel(kind: EventKind): String =
             EventKind.ARRIVE -> R.string.event_arrive
             EventKind.COMPLETE -> R.string.event_complete
             EventKind.CANCEL -> R.string.event_cancel
+            EventKind.UNKNOWN -> R.string.event_unknown
         },
     )
 

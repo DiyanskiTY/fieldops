@@ -1,6 +1,8 @@
 package com.palovtech.fieldops.ui.login
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.palovtech.fieldops.core.api.ClientConfigDto
+import com.palovtech.fieldops.core.api.Role
 import com.palovtech.fieldops.core.auth.AuthRepository
 import com.palovtech.fieldops.core.auth.Session
 import com.palovtech.fieldops.core.auth.SessionState
@@ -8,8 +10,10 @@ import com.palovtech.fieldops.core.auth.SignInResult
 import com.palovtech.fieldops.core.auth.SignedInUser
 import com.palovtech.fieldops.push.DeviceRegistration
 import com.palovtech.fieldops.push.PushOff
+import com.palovtech.fieldops.shift.ShiftTracker
 import com.palovtech.fieldops.support.FakeFieldOpsApi
 import com.palovtech.fieldops.support.MainDispatcherRule
+import com.palovtech.fieldops.support.RecordingSends
 import com.palovtech.fieldops.support.TECH
 import com.palovtech.fieldops.support.TestClock
 import com.palovtech.fieldops.support.TestDataStores
@@ -33,16 +37,17 @@ class LoginViewModelTest {
 
     private val api = FakeFieldOpsApi().apply { addAccount(TECH) }
     private lateinit var session: Session
+    private lateinit var shift: ShiftTracker
+    private val clock = TestClock(Instant.parse("2026-12-04T08:00:00Z"))
 
     private suspend fun viewModel(): LoginViewModel {
-        session =
-            Session(
-                stores.open(),
-                TestClock(Instant.parse("2026-12-04T08:00:00Z")),
-                stores.writes,
-            )
+        session = Session(stores.open(), clock, stores.writes)
         session.load()
-        return LoginViewModel(AuthRepository(api, session, {}, DeviceRegistration(api, PushOff)), session)
+        shift = ShiftTracker(stores.open("shift"), api, session, RecordingSends(), clock)
+        return LoginViewModel(
+            AuthRepository(api, session, {}, DeviceRegistration(api, PushOff), shift, stores.writes),
+            session,
+        )
     }
 
     /** Sign-in finishes on DataStore's own thread: wait for its answer. */
@@ -89,7 +94,8 @@ class LoginViewModelTest {
 
             vm.signIn()
             vm.settle()
-            assertTrue(api.calls.isEmpty())
+            // Only the question whether a demo is offered went out.
+            assertTrue(api.calls.none { it.startsWith("login") })
         }
 
     @Test
@@ -102,23 +108,33 @@ class LoginViewModelTest {
             vm.settle()
             session.onRejected(checkNotNull(session.token))
 
-            val again = LoginViewModel(AuthRepository(api, session, {}, DeviceRegistration(api, PushOff)), session)
+            val again =
+                LoginViewModel(
+                    AuthRepository(api, session, {}, DeviceRegistration(api, PushOff), shift, stores.writes),
+                    session,
+                )
             assertEquals(TECH.email, again.email.text.toString())
             assertTrue(again.state.value.expired)
         }
 
     @Test
-    fun `the debug build offers the seed's technicians, one tap signs in`() =
+    fun `no demo is offered where the API has none`() =
         runTest {
             val vm = viewModel()
-            val first =
-                vm.state.value.demoAccounts
-                    .first()
-            assertEquals(3, vm.state.value.demoAccounts.size)
-            api.addAccount(TECH.copy(email = first.email), first.password)
+            vm.state.first { it.demoChecked }
+            assertFalse(vm.state.value.demoOffered)
+        }
 
-            vm.useDemo(first)
+    @Test
+    fun `where the API offers the demo, one tap signs in as its technician`() =
+        runTest {
+            api.clientConfig = ClientConfigDto(demoMode = true, demoLogin = true)
+            api.demoAccounts[Role.TECHNICIAN] = TECH
+            val vm = viewModel()
+            assertTrue(vm.state.first { it.demoChecked }.demoOffered)
+
+            vm.tryDemo()
             vm.settle()
-            assertTrue(session.state.value is SessionState.SignedIn)
+            assertEquals(SessionState.SignedIn(SignedInUser(TECH.id, TECH.name, TECH.email)), session.state.value)
         }
 }

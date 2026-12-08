@@ -4,8 +4,8 @@ import { degrees } from '../../lib/fields.js';
 import { conflict } from '../../lib/http-error.js';
 import { parseBody } from '../../lib/request.js';
 import { currentUser, requireRole } from '../auth/require-auth.js';
-import type { LiveUpdates } from '../realtime/live-updates.js';
-import { NotOnShiftError, type LocationTracker } from './location-tracker.js';
+import { NotOnShiftError } from './location-tracker.js';
+import type { Shifts } from './shifts.js';
 
 export const LocationReading = z.strictObject({
   lat: degrees(90),
@@ -20,36 +20,25 @@ export const LocationReading = z.strictObject({
 });
 
 /** A technician's own shift and position: technicians only. */
-export function createLocationsRouter({
-  locations,
-  live,
-}: {
-  locations: LocationTracker;
-  live: LiveUpdates;
-}): Router {
+export function createLocationsRouter({ shifts }: { shifts: Shifts }): Router {
   const router = Router();
   router.use('/me/shift', requireRole('technician'));
   router.use('/me/location', requireRole('technician'));
 
   router.post('/me/shift/start', (req, res) => {
-    const { id } = currentUser(req);
-    locations.startShift(id);
-    live.shiftChanged(id, true);
+    shifts.start(currentUser(req).id);
     res.status(204).end();
   });
 
   router.post('/me/shift/stop', (req, res) => {
-    const { id } = currentUser(req);
-    locations.stopShift(id);
-    live.shiftChanged(id, false);
+    shifts.stop(currentUser(req).id);
     res.status(204).end();
   });
 
   router.put('/me/location', (req, res) => {
-    const { id } = currentUser(req);
     const reading = parseBody(req, LocationReading);
     try {
-      live.technicianMoved(id, locations.report(id, reading));
+      shifts.report(currentUser(req).id, reading);
     } catch (error) {
       if (error instanceof NotOnShiftError) throw conflict(error.message);
       throw error;

@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -39,8 +40,16 @@ class TodayViewModelTest {
         jobs = TestJobs(temp.root, stores)
         runBlocking { jobs.signIn() }
         jobs.api.jobs[1] = sampleJob(1)
-        val auth = AuthRepository(jobs.api, jobs.session, jobs.repo::clear, DeviceRegistration(jobs.api, PushOff))
-        vm = TodayViewModel(jobs.repo, auth, jobs.session)
+        val auth =
+            AuthRepository(
+                jobs.api,
+                jobs.session,
+                jobs.repo::clear,
+                DeviceRegistration(jobs.api, PushOff),
+                jobs.shift,
+                stores.writes,
+            )
+        vm = TodayViewModel(jobs.repo, auth, jobs.session, jobs.shift)
     }
 
     @After
@@ -130,5 +139,15 @@ class TodayViewModelTest {
             assertEquals(TodayMessage.TakenBack, stateWhere { it.message != null }.message)
             vm.messageShown()
             stateWhere { it.message == null }
+        }
+
+    @Test
+    fun `the shift starts and ends from the list`() =
+        runTest {
+            vm.startShift()
+            vm.state.first { it.onShift }
+
+            vm.endShift()
+            vm.state.first { !it.onShift }
         }
 }

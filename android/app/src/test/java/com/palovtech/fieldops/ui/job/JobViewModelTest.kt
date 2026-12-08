@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -45,7 +46,7 @@ class JobViewModelTest {
     @After
     fun tearDown() = jobs.close()
 
-    private fun open(id: Long = 1) = JobViewModel(SavedStateHandle(mapOf("id" to id)), jobs.repo)
+    private fun open(id: Long = 1) = JobViewModel(SavedStateHandle(mapOf("id" to id)), jobs.repo, jobs.shift)
 
     private suspend fun JobViewModel.stateWhere(check: (JobUiState) -> Boolean): JobUiState = state.first(check)
 
@@ -70,8 +71,9 @@ class JobViewModelTest {
         }
 
     @Test
-    fun `start puts the job on the way and opens navigation to the site`() =
+    fun `on shift, start puts the job on the way and opens navigation to the site`() =
         runTest {
+            jobs.shift.start()
             val vm = open()
             vm.stateWhere { it.job != null }
             vm.effects.test {
@@ -83,8 +85,9 @@ class JobViewModelTest {
         }
 
     @Test
-    fun `offline, a start is kept on the phone, the screen says so, and navigation still opens`() =
+    fun `offline, a start is kept on the phone, the job shows it waiting, and navigation still opens`() =
         runTest {
+            jobs.shift.start()
             val vm = open()
             vm.stateWhere { it.job != null && !it.refreshing }
             jobs.api.offline = true
@@ -92,9 +95,8 @@ class JobViewModelTest {
                 vm.start()
                 assertEquals(JobEffect.Navigate(42.421, 25.62, "Customer 1"), awaitItem())
             }
-            val state = vm.stateWhere { it.message != null }
-            assertEquals(JobMessage.Queued, state.message)
-            assertEquals(1, state.job?.pendingChanges)
+            val state = vm.stateWhere { it.job?.pendingChanges == 1 }
+            assertEquals(JobStatus.EN_ROUTE, state.job?.status)
         }
 
     @Test
@@ -160,5 +162,39 @@ class JobViewModelTest {
             jobs.api.jobs[5] = sampleJob(5, start = Instant.parse("2026-12-20T07:00:00Z"))
             val state = open(5).stateWhere { it.job != null }
             assertEquals("Job 5", state.job?.title)
+        }
+
+    @Test
+    fun `off shift, start offers the shift, and navigation opens once it is on`() =
+        runTest {
+            val vm = open()
+            vm.stateWhere { it.job != null }
+            val toSite = JobEffect.Navigate(42.421, 25.62, "Customer 1")
+            vm.start()
+            // In the screen's state, not a one-off effect: a rotation keeps the offer.
+            assertEquals(toSite, vm.stateWhere { it.shiftOffer != null }.shiftOffer)
+            assertEquals(JobStatus.EN_ROUTE, vm.stateWhere { it.job?.status == JobStatus.EN_ROUTE }.job?.status)
+
+            vm.effects.test {
+                vm.acceptShift()
+                assertEquals(toSite, awaitItem())
+            }
+            assertTrue("on shift before the maps app covers the screen", jobs.shift.onShift.value)
+            assertEquals(null, vm.stateWhere { it.shiftOffer == null }.shiftOffer)
+        }
+
+    @Test
+    fun `refusing the offer still opens navigation, off shift`() =
+        runTest {
+            val vm = open()
+            vm.stateWhere { it.job != null }
+            vm.start()
+            vm.stateWhere { it.shiftOffer != null }
+
+            vm.effects.test {
+                vm.declineShift()
+                assertEquals(JobEffect.Navigate(42.421, 25.62, "Customer 1"), awaitItem())
+            }
+            assertEquals(false, jobs.shift.onShift.value)
         }
 }

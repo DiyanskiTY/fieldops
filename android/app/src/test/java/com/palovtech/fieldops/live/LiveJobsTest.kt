@@ -10,8 +10,6 @@ import com.palovtech.fieldops.push.PushRouting
 import com.palovtech.fieldops.support.TestDataStores
 import com.palovtech.fieldops.support.TestJobs
 import com.palovtech.fieldops.support.sampleJob
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,10 +18,9 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,9 +32,11 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import java.time.Instant
 
-/** LiveJobs on a real JobRepository (in-memory Room, fake API) and a fake live connection. */
+/**
+ * LiveJobs on a real JobRepository (in-memory Room on the test's dispatcher, fake API) and a fake
+ * live connection: each step runs until nothing is left to do, with no waiting in real time.
+ */
 @RunWith(RobolectricTestRunner::class)
 class LiveJobsTest {
     @get:Rule val temp = TemporaryFolder()
@@ -48,6 +47,7 @@ class LiveJobsTest {
     private val tray by lazy { shadowOf(context.getSystemService(NotificationManager::class.java)) }
     private val live = FakeLiveConnection()
     private val open = MutableStateFlow(true)
+    private val dispatcher = StandardTestDispatcher()
     private lateinit var jobs: TestJobs
     private lateinit var liveJobs: LiveJobs
 
@@ -66,7 +66,7 @@ class LiveJobsTest {
 
     @Before
     fun setUp() {
-        jobs = TestJobs(temp.root, stores)
+        jobs = TestJobs(temp.root, stores, dispatcher)
         runBlocking { jobs.signIn() }
         jobs.api.jobs[1] = sampleJob(1)
         shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -77,37 +77,20 @@ class LiveJobsTest {
     @After
     fun tearDown() = jobs.close()
 
-    /** Waits (in real time: Room and the API answer on other threads) until [condition] holds. */
-    private suspend fun eventually(
+    /** Runs everything started so far, then checks [condition]. */
+    private suspend fun TestScope.eventually(
         what: String,
         condition: suspend () -> Boolean,
-    ) = withContext(Dispatchers.Default) {
-        withTimeout(5_000) {
-            while (!condition()) delay(20)
-        }
+    ) {
+        // Everything due now, the listening in the background included (advanceUntilIdle stops when only that is left).
+        testScheduler.runCurrent()
         assertTrue(what, condition())
     }
 
-    /** Sends [event] once a connection listens. */
-    private suspend fun send(event: LiveEvent) {
+    /** Sends [event] to the open connection. */
+    private suspend fun TestScope.send(event: LiveEvent) {
         eventually("a connection listens") { live.events.subscriptionCount.value > 0 }
         live.events.emit(event)
-    }
-
-    /** Events are handled one after another: once this one's effect shows, all before it are done. */
-    private suspend fun settle() {
-        jobs.api.dispatcherChanges(1) { it.copy(description = "settled ${Instant.now()}") }
-        send(LiveEvent.JobChanged(1))
-        val expected =
-            jobs.api.jobs
-                .getValue(1)
-                .description
-        eventually("the events before are handled") {
-            jobs.repo
-                .observeJob(1)
-                .first()
-                ?.description == expected
-        }
     }
 
     private fun notifications(): List<Notification> = tray.allNotifications
@@ -121,7 +104,7 @@ class LiveJobsTest {
 
     @Test
     fun `it listens only while the app is open and the technician is signed in`() =
-        runTest {
+        runTest(dispatcher) {
             open.value = false
             backgroundScope.launch { liveJobs.run(open) }
             eventually("closed in the background") { live.connectedWith == null }
@@ -140,7 +123,7 @@ class LiveJobsTest {
 
     @Test
     fun `a new connection loads the day, so nothing missed meanwhile is lost`() =
-        runTest {
+        runTest(dispatcher) {
             backgroundScope.launch { liveJobs.run(open) }
             send(LiveEvent.Connected)
             eventually("job 1 is on the phone") {
@@ -154,7 +137,7 @@ class LiveJobsTest {
 
     @Test
     fun `a job given to the technician shows at once`() =
-        runTest {
+        runTest(dispatcher) {
             connected()
             jobs.api.jobs[9] = sampleJob(9, title = "Install split AC unit")
 
@@ -170,7 +153,7 @@ class LiveJobsTest {
 
     @Test
     fun `a change to a job on the phone shows at once, and the app announces nothing by itself`() =
-        runTest {
+        runTest(dispatcher) {
             connected()
 
             jobs.api.dispatcherChanges(1) { it.copy(title = "Moved to the afternoon") }
@@ -181,13 +164,12 @@ class LiveJobsTest {
                     .first()
                     ?.title == "Moved to the afternoon"
             }
-            settle()
             assertTrue("the API says what to announce", notifications().isEmpty())
         }
 
     @Test
     fun `the API's notification is shown as it was sent, and opens its job`() =
-        runTest {
+        runTest(dispatcher) {
             connected()
 
             send(
@@ -215,7 +197,7 @@ class LiveJobsTest {
 
     @Test
     fun `a job taken back leaves the phone`() =
-        runTest {
+        runTest(dispatcher) {
             backgroundScope.launch { liveJobs.run(open) }
             send(LiveEvent.Connected)
             eventually("job 1 is on the phone") { jobs.repo.observeJob(1).first() != null }
@@ -230,5 +212,15 @@ class LiveJobsTest {
                     .today
                     .firstOrNull { it.id == 1L },
             )
+        }
+
+    @Test
+    fun `a refused token loads the jobs, so the API's 401 signs the technician out as any other`() =
+        runTest(dispatcher) {
+            backgroundScope.launch { liveJobs.run(open) }
+            jobs.api.calls.clear()
+
+            send(LiveEvent.Refused)
+            eventually("the jobs are loaded") { "jobs" in jobs.api.calls }
         }
 }

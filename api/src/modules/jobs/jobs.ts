@@ -67,19 +67,20 @@ export interface Completion {
   signature: Buffer;
 }
 
+/** What an edit can change, as a technician hears of it, in this order. */
+export const JOB_ASPECTS = ['time', 'address', 'customer', 'details', 'priority'] as const;
+export type JobAspect = (typeof JOB_ASPECTS)[number];
+
+/** A status change, the creation, or an edit with what it changed (empty: it changed nothing). */
+export type ChangeKind = { kind: JobEventKind } | { kind: 'edit'; edited: readonly JobAspect[] };
+
 /** Told about a change after it is committed (live dashboards, push notifications). */
-export interface JobChange {
+export type JobChange = ChangeKind & {
   /** The job as a dispatcher sees it; use viewAs() for another user. */
   job: JobSummaryDto;
-  kind: JobEventKind | 'edit';
   /** The technician the job had before the change (differs from job.technician on a reassignment). */
   previousTechnicianId: number | null;
-  /** What an edit changed: the fields sent with another value than the job had. Empty for other kinds. */
-  edited: readonly JobField[];
-}
-
-/** A detail of a job the dispatcher can edit. */
-export type JobField = keyof JobInput;
+};
 /** May be async; a failure is logged and never fails the change, which is already committed. */
 export type JobChangeListener = (change: JobChange) => void | Promise<void>;
 
@@ -165,30 +166,33 @@ const NO_SITE: SiteColumns = {
   site_located_by: null,
 };
 
-/** The fields of an edit that give the job another value; the site's columns when it moved. */
-function editedFields(
+/**
+ * What an edit gives another value, as the technician hears of it. A job that follows its
+ * customer's address moves with a new customer.
+ */
+function editedAspects(
   row: JobRow,
   input: Partial<JobInput>,
   site: Partial<SiteColumns>,
-): JobField[] {
+): JobAspect[] {
   const changed = (value: unknown, current: unknown) => value !== undefined && value !== current;
   const moved = (value: Date | undefined, current: Date) =>
     value !== undefined && value.getTime() !== current.getTime();
-  const fields: [JobField, boolean][] = [
-    ['customerId', changed(input.customerId, row.customer_id)],
-    ['title', changed(input.title, row.title)],
-    ['description', changed(input.description, row.description)],
-    ['windowStart', moved(input.windowStart, row.window_start)],
-    ['windowEnd', moved(input.windowEnd, row.window_end)],
-    ['priority', changed(input.priority, row.priority)],
-    [
-      'siteAddress',
+  const newCustomer = changed(input.customerId, row.customer_id);
+  const followsCustomer =
+    (site.site_address === undefined ? row.site_address : site.site_address) === null;
+  const changes: Record<JobAspect, boolean> = {
+    time: moved(input.windowStart, row.window_start) || moved(input.windowEnd, row.window_end),
+    address:
       (['site_address', 'site_lat', 'site_lng'] as const).some((column) =>
         changed(site[column], row[column]),
-      ),
-    ],
-  ];
-  return fields.filter(([, isChanged]) => isChanged).map(([field]) => field);
+      ) ||
+      (newCustomer && followsCustomer),
+    customer: newCustomer,
+    details: changed(input.title, row.title) || changed(input.description, row.description),
+    priority: changed(input.priority, row.priority),
+  };
+  return JOB_ASPECTS.filter((aspect) => changes[aspect]);
 }
 
 /** Lets a status change write more rows in its transaction (the report of a completion). */
@@ -279,23 +283,21 @@ export function createJobs({ db, logger, views, files, geocoder, listeners = [] 
   async function afterChange(
     id: number,
     actor: Actor,
-    kind: JobChange['kind'],
+    what: ChangeKind,
     previousTechnicianId: number | null,
-    edited: readonly JobField[] = [],
   ): Promise<JobDetailDto> {
     const job = await views.get(id, actor);
     const { events: _events, photos: _photos, report: _report, ...summary } = job;
     const change: JobChange = {
+      ...what,
       job: viewAs(summary, DISPATCHER_VIEW),
-      kind,
       previousTechnicianId,
-      edited,
     };
     for (const listener of listeners) {
       Promise.resolve()
         .then(() => listener(change))
         .catch((error: unknown) => {
-          logger.error({ err: error, jobId: id, kind }, 'A job change listener failed');
+          logger.error({ err: error, jobId: id, kind: what.kind }, 'A job change listener failed');
         });
     }
     return job;
@@ -351,7 +353,7 @@ export function createJobs({ db, logger, views, files, geocoder, listeners = [] 
     }
     // A replay: the first request made (and announced) the change.
     if (applied === null) return views.get(id, actor);
-    return afterChange(id, actor, command.action, applied.previousTechnicianId);
+    return afterChange(id, actor, { kind: command.action }, applied.previousTechnicianId);
   }
 
   return {
@@ -384,7 +386,7 @@ export function createJobs({ db, logger, views, files, geocoder, listeners = [] 
         });
         return jobId;
       });
-      return afterChange(id, actor, 'create', null);
+      return afterChange(id, actor, { kind: 'create' }, null);
     },
 
     async update(id, input, actor, options = {}) {
@@ -416,9 +418,9 @@ export function createJobs({ db, logger, views, files, geocoder, listeners = [] 
             ...site,
             updated_at: touch(trx),
           });
-        return { previousTechnicianId: row.technician_id, edited: editedFields(row, input, site) };
+        return { previousTechnicianId: row.technician_id, edited: editedAspects(row, input, site) };
       });
-      return afterChange(id, actor, 'edit', previousTechnicianId, edited);
+      return afterChange(id, actor, { kind: 'edit', edited }, previousTechnicianId);
     },
 
     act: (id, command, actor, options = {}) => apply(id, command, actor, options),

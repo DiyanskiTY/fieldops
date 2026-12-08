@@ -92,7 +92,12 @@ fun TodayScreen(
         onOpenJob = onOpenJob,
         onDismissNotice = viewModel::dismissNotice,
         onSignOut = viewModel::signOut,
-        header = header,
+        header = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShiftCard(onShift = state.onShift, onStart = viewModel::startShift, onEnd = viewModel::endShift)
+                header()
+            }
+        },
     )
 }
 

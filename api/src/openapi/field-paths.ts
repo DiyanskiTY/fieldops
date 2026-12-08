@@ -60,7 +60,7 @@ export const fieldWorkPaths: Record<string, PathItem> = {
       operationId: 'reportLocation',
       summary: 'Share my position',
       description:
-        'Technicians, during a shift. Only the last position is kept, in memory; it is hidden once it is 10 minutes old.',
+        'Technicians, during a shift. Only the last position is kept, in memory; it is hidden once it is 10 minutes old. On the public demo, positions from phones are taken and not kept: visitors share one account.',
       tags: ['Field work'],
       requestBody: body('LocationReading'),
       responses: {

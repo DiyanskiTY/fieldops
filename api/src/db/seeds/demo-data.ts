@@ -14,7 +14,18 @@ export const DEMO_TECHNICIANS = [
   { name: 'Georgi Ivanov', email: 'tech1@fieldops.local' },
   { name: 'Nikolay Dimitrov', email: 'tech2@fieldops.local' },
   { name: 'Stefan Kolev', email: 'tech3@fieldops.local' },
+  { name: 'Petar Angelov', email: 'tech4@fieldops.local' },
 ] as const;
+
+/**
+ * The company's yard, where the simulated technicians start the day and go back to (in the
+ * industrial quarter; OpenStreetMap's point for the boulevard).
+ */
+export const DEMO_DEPOT = {
+  address: 'bul. Sv. Patriarh Evtimiy, Industrialen, Stara Zagora',
+  lat: 42.412334,
+  lng: 25.638974,
+} as const;
 
 export interface DemoCustomer {
   name: string;
@@ -273,5 +284,25 @@ export const DEMO_JOBS: readonly DemoJob[] = [
     priority: 'normal',
     status: 'assigned',
     technician: 1,
+  },
+  {
+    customer: 10,
+    title: 'Server room AC trips its breaker',
+    description: 'The server room unit switches off around noon on warm days.',
+    day: 0,
+    hour: 9,
+    priority: 'high',
+    status: 'in_progress',
+    technician: 3,
+  },
+  {
+    customer: 11,
+    title: 'Display fridge not cooling',
+    description: 'The cake display fridge holds 12 °C instead of 4 °C.',
+    day: 0,
+    hour: 14,
+    priority: 'normal',
+    status: 'assigned',
+    technician: 3,
   },
 ];
