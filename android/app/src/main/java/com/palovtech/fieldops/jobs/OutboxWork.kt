@@ -20,6 +20,9 @@ import com.palovtech.fieldops.core.auth.Session
 import com.palovtech.fieldops.shift.ShiftTracker
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.TimeUnit
 
 /**
@@ -71,7 +74,8 @@ class OutboxWorker
         override suspend fun doWork(): Result {
             // WorkManager may start the app's process for this: the token must be read first.
             session.awaitLoaded()
-            val results = listOf(jobs.sendQueued(), shift.sync())
+            // At the same time: a shift's end does not wait for the photos queued before it.
+            val results = coroutineScope { listOf(async { jobs.sendQueued() }, async { shift.sync() }).awaitAll() }
             // Signed out: what is left waits for the next sign-in, whose refresh sends it.
             return if (SendResult.RETRY_LATER in results) Result.retry() else Result.success()
         }

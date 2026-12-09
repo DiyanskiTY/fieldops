@@ -9,10 +9,10 @@ The public demo at fieldops.palovtech.com is one shared database: visitors must 
 ## Decision
 
 - **`DEMO_MODE=true`** decides, in one place (`api/src/modules/demo/deployment-profile.ts`):
-  - per-address limits on requests, changes, demo sign-ins, and new jobs and customers;
+  - per-address limits on requests, changes, demo sign-ins, new jobs and customers, and uploads; a path counts however it is written (`/api/Jobs/` is `/api/jobs`, as Express routes it);
   - `POST /api/auth/demo {role}` signs in the configured demo dispatcher or technician without a password (`DEMO_LOGIN`, also on by default in development, so local dev has the same buttons);
   - the config refuses `SMTP_URL`: reports are made but never emailed;
-  - **positions sent by phones are taken and not kept** (`keepNoPhonePositions`); shifts still start and end.
+  - **positions sent by phones are taken and not kept** (`keepNoPhonePositions`); shifts still start and end, and off shift a position is refused (409) as anywhere, so a phone still on shift after the nightly reset starts its shift again (ADR 12).
 - **`GET /api/client-config`** tells the dashboard and the app whether to offer the demo; no demo password is in either client any more.
 - **The simulated technicians run inside the API** (`modules/simulator`, started when `SIMULATED_TECHNICIANS` lists them; tech2–tech4 on the demo; tech1 is the visitors'). They change shifts and positions through the same `Shifts` module as phones, with no HTTP and no logins, so demo mode and the nightly reset need no special cases. They do **rounds** all day: each drives along the roads to the open jobs the dispatcher gave them today, by window, waits 4 to 8 minutes at each, goes back to their own parking spot at the depot for a break of 10 to 20 minutes, and starts the next round. So the map is alive whenever a visitor looks (the API restarts at the nightly reset, in the small hours), and a job given, moved or taken back shows at the next stop. **They never change a job's status**: a visitor working the board or the app is never overruled.
 - **Roads come from a committed file**, `api/simulator-routes.json`: OSRM's routes over OpenStreetMap between the depot and every demo customer, made once by `npm run simulator:routes`. A place with no stored route (a customer a visitor added) gets a straight line.

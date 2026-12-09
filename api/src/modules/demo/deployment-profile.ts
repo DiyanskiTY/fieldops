@@ -44,6 +44,12 @@ const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const CREATES = new Set(['/jobs', '/customers']);
 const UPLOADS = /^\/jobs\/\d+\/(photos|complete)$/;
 
+/**
+ * The path as the routes see it: Express matches them ignoring case and a trailing slash, so
+ * POST /api/Jobs/ creates a job like POST /api/jobs, and must count as one.
+ */
+const routePath = (path: string) => path.toLowerCase().replace(/\/+$/, '');
+
 export interface DeploymentProfile {
   /** Middleware in front of every /api route: the demo's per-IP limits. */
   apiGuards: RequestHandler[];
@@ -71,7 +77,13 @@ export function deploymentProfile(
   return {
     apiGuards: [
       // Every request except the health check (Docker's and uptime monitors' checks).
-      perIpLimit('demo', windowMs, limits.requests, 'requests', (req) => req.path === '/health'),
+      perIpLimit(
+        'demo',
+        windowMs,
+        limits.requests,
+        'requests',
+        (req) => routePath(req.path) === '/health',
+      ),
       perIpLimit('demo-writes', windowMs, limits.writes, 'changes', (req) =>
         READ_METHODS.has(req.method),
       ),
@@ -80,14 +92,14 @@ export function deploymentProfile(
         HOUR_MS,
         limits.createsPerHour,
         'new jobs and customers',
-        (req) => !(req.method === 'POST' && CREATES.has(req.path)),
+        (req) => !(req.method === 'POST' && CREATES.has(routePath(req.path))),
       ),
       perIpLimit(
         'demo-uploads',
         HOUR_MS,
         limits.uploadsPerHour,
         'photos and signatures',
-        (req) => !(req.method === 'POST' && UPLOADS.test(req.path)),
+        (req) => !(req.method === 'POST' && UPLOADS.test(routePath(req.path))),
       ),
     ],
     demoLoginGuard: perIpLimit('demo-login', windowMs, limits.logins, 'demo sign-ins', () => false),

@@ -52,13 +52,26 @@ describe('shifts', () => {
     expect(told).toEqual([]);
   });
 
+  it('says whether a technician is on shift', () => {
+    const { shifts } = shiftsWithLive();
+    shifts.start(7);
+    expect(shifts.onShift(7)).toBe(true);
+    expect(shifts.onShift(8)).toBe(false);
+  });
+
   it('in the demo, takes the positions phones send and keeps none (visitors share one account)', () => {
     const { shifts, tracker, told } = shiftsWithLive();
     const fromPhones = keepNoPhonePositions(shifts);
     fromPhones.start(7);
     fromPhones.report(7, HERE);
-    fromPhones.report(8, HERE);
     expect(tracker.get(7)).toMatchObject({ onShift: true, position: null });
     expect(told).toEqual(['shift 7 on']);
+  });
+
+  it('in the demo too, refuses a position off shift, so a phone starts its shift again after a restart', () => {
+    const { shifts, told } = shiftsWithLive();
+    const fromPhones = keepNoPhonePositions(shifts);
+    expect(() => fromPhones.report(8, HERE)).toThrow(NotOnShiftError);
+    expect(told).toEqual([]);
   });
 });

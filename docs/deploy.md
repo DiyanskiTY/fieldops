@@ -134,10 +134,11 @@ The technician app on GitHub Releases talks to `https://fieldops.palovtech.com/a
 ## 7. Nightly jobs
 
 ```bash
+sudo install -d -o deploy -g deploy /var/backups/fieldops
 sudo install -m 644 /opt/fieldops/deploy/fieldops.cron /etc/cron.d/fieldops
 ```
 
-At 00:45 UTC `backup-db.sh` writes a dump to `/var/backups/fieldops` (14 days are kept). At 01:15 UTC `demo-reset.sh` loads the demo data again. These run after ImotSync's 00:30 and 01:00. The reset stops the API for a few seconds: the dashboards reconnect by themselves, shifts end (they live in the API's memory), and the simulated technicians start again from the depot. Their logs: `journalctl -t fieldops-backup`, `journalctl -t fieldops-reset`.
+The first line makes the backups' folder, owned by `deploy`, who runs the jobs (only root may write in `/var/backups`). At 00:45 UTC `backup-db.sh` writes a dump to `/var/backups/fieldops` (14 days are kept). At 01:15 UTC `demo-reset.sh` loads the demo data again. These run after ImotSync's 00:30 and 01:00. The reset stops the API for a few seconds: the dashboards reconnect by themselves, shifts end (they live in the API's memory), and the simulated technicians start again from the depot. Their logs: `journalctl -t fieldops-backup`, `journalctl -t fieldops-reset`.
 
 ## 8. Updates
 

@@ -40,17 +40,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A recreated activity (rotation) still carries the notification's extras: route only once.
         if (savedInstanceState == null) take(intent)
-        // On shift, the location service runs: started here, where the app is on screen, after a
-        // shift starts, when the phone ended the app's process during one, and on every return
+        // While the phone shares its position (on shift, signed in), the location service runs:
+        // started here, where the app is on screen, after a shift starts, after signing in again
+        // during one, when the phone ended the app's process during one, and on every return
         // (from the permission dialog or the phone's settings, say).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                shift.onShift.collect { on ->
-                    if (on &&
-                        shiftAllowed(this@MainActivity)
-                    ) {
-                        LocationService.start(this@MainActivity)
-                    }
+                shift.sharing.collect { sharing ->
+                    if (sharing && shiftAllowed(this@MainActivity)) LocationService.start(this@MainActivity)
                 }
             }
         }

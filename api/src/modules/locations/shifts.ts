@@ -1,5 +1,5 @@
 import type { LiveUpdates } from '../realtime/live-updates.js';
-import type { LocationTracker } from './location-tracker.js';
+import { NotOnShiftError, type LocationTracker } from './location-tracker.js';
 
 /*
  * Technicians' shifts and positions as everything outside this folder changes them: a phone over
@@ -23,6 +23,8 @@ export interface Shifts {
   stop(technicianId: number): void;
   /** The technician's position now. Throws NotOnShiftError off shift. */
   report(technicianId: number, reading: Reading): void;
+  /** Whether the technician's shift is on. */
+  onShift(technicianId: number): boolean;
 }
 
 export function createShifts(tracker: LocationTracker, live: LiveUpdates): Shifts {
@@ -42,18 +44,25 @@ export function createShifts(tracker: LocationTracker, live: LiveUpdates): Shift
     report(technicianId, reading) {
       live.technicianMoved(technicianId, tracker.report(technicianId, reading));
     },
+
+    onShift: (technicianId) => tracker.get(technicianId).onShift,
   };
 }
 
 /**
  * The public demo's phones: visitors share one technician account, so a phone's position would
  * show its owner to everyone signed in as the dispatcher. Their shifts count; their positions
- * are taken and not kept. The simulated technicians move through the Shifts this wraps.
+ * are taken and not kept. Off shift a position is refused as anywhere, so a phone still on shift
+ * after the nightly reset (which restarts the API) starts its shift again (ADR 12). The simulated
+ * technicians move through the Shifts this wraps.
  */
 export function keepNoPhonePositions(shifts: Shifts): Shifts {
   return {
     start: (technicianId) => shifts.start(technicianId),
     stop: (technicianId) => shifts.stop(technicianId),
-    report: () => undefined,
+    onShift: (technicianId) => shifts.onShift(technicianId),
+    report(technicianId) {
+      if (!shifts.onShift(technicianId)) throw new NotOnShiftError();
+    },
   };
 }

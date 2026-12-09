@@ -23,6 +23,7 @@ function recordingShifts() {
     start: (id) => void (started.includes(id) || started.push(id)),
     stop: () => undefined,
     report: (id, reading) => void positions.set(id, [...(positions.get(id) ?? []), reading]),
+    onShift: (id) => started.includes(id),
   };
   const last = (id: number) => positions.get(id)?.at(-1);
   return { shifts, started, positions, last };
@@ -116,6 +117,28 @@ describe('simulator', () => {
         ?.slice(arrived)
         .every((p) => near(p, BAKERY)),
     ).toBe(true);
+  });
+
+  it("drives the depot's roads from a parking spot off the depot, and back to that spot", async () => {
+    // Technician 3 parks about 28 m north of the depot and leaves 2 minutes after technician 2.
+    const jobs = jobsOf({ 3: [stop(11, BAKERY, 9)] });
+    const { last, positions, tick, run } = simulator(jobs, [2, 3]);
+    await tick();
+    const parked = positions.get(3)?.[0];
+
+    await run(2 * MINUTE + 60 * SECOND);
+    const onTheWay = last(3);
+    expect(parked && (near(onTheWay, parked) || near(onTheWay, BAKERY))).toBe(false);
+    // On the road north out of the depot, not on a straight line across town to the bakery.
+    expect(onTheWay?.lng).toBeCloseTo(DEPOT.lng, 3);
+
+    // There by about 3 minutes, 4 minutes on site, then back along the road to its own spot.
+    await run(4 * MINUTE);
+    expect(near(last(3), BAKERY)).toBe(true);
+    await run(3 * MINUTE + 30 * SECOND);
+    expect(last(3)?.lng).toBeCloseTo(DEPOT.lng, 3);
+    await run(2 * MINUTE);
+    expect(parked && near(last(3), parked)).toBe(true);
   });
 
   it('goes on to the next job after the wait, then back to the depot', async () => {

@@ -12,10 +12,12 @@ import com.palovtech.fieldops.core.auth.SessionState
 import com.palovtech.fieldops.jobs.SendRequests
 import com.palovtech.fieldops.jobs.SendResult
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -45,6 +47,13 @@ class ShiftTracker(
 
     /** Whether the technician is on shift, as the phone keeps it. */
     val onShift: StateFlow<Boolean> = shift.asStateFlow()
+
+    /**
+     * Whether the phone shares its position now: on shift and signed in. A login token that
+     * expires mid-shift stops the sharing; signing in again starts it again, the shift still on.
+     */
+    val sharing: Flow<Boolean> =
+        combine(shift, session.state) { on, state -> on && state is SessionState.SignedIn }.distinctUntilChanged()
 
     /** Reads the shift from storage (at the app's start). */
     suspend fun load() {
@@ -82,14 +91,11 @@ class ShiftTracker(
             }
         }
 
-    /**
-     * Sends the phone's positions from [source] while the technician is on shift and signed in;
-     * returns when either ends. The location service runs it.
-     */
+    /** Sends the phone's positions from [source] while [sharing]; returns when it ends. The location service runs it. */
     suspend fun track(source: LocationSource) =
         coroutineScope {
             val sending = launch { source.readings().collect(::report) }
-            combine(shift, session.state) { on, state -> on && state is SessionState.SignedIn }.first { !it }
+            sharing.first { !it }
             sending.cancel()
         }
 

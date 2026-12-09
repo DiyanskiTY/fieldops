@@ -236,6 +236,26 @@ class ShiftTrackerTest {
         }
 
     @Test
+    fun `sharing follows the shift and the sign-in, so signing in again during a shift shares again`() =
+        runTest {
+            start()
+            val seen = mutableListOf<Boolean>()
+            backgroundScope.launch { shift.sharing.collect { seen += it } }
+            runCurrent()
+            shift.start()
+            runCurrent()
+
+            // The login token expired mid-shift: the shift stays on, nothing is shared until sign-in.
+            session.onRejected("token")
+            runCurrent()
+            session.signIn(SignedInUser(TECH.id, TECH.name, TECH.email), "token-2", 3600)
+            runCurrent()
+            shift.stop()
+            runCurrent()
+            assertEquals(listOf(false, true, false, true, false), seen)
+        }
+
+    @Test
     fun `sign-out forgets the shift`() =
         runTest {
             start()

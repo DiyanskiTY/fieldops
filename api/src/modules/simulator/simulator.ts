@@ -97,13 +97,20 @@ export function createSimulator({
   const sameSpot = (a: LatLng, b: LatLng) => a.lat === b.lat && a.lng === b.lng;
   const between = ({ min, max }: { min: number; max: number }) => min + random() * (max - min);
 
-  function driveTo(from: LatLng, to: LatLng, jobId: number | null): Activity {
-    return {
-      kind: 'driving',
-      drive: drive(pathBetween(from, to, routes).path),
-      travelled: 0,
-      jobId,
-    };
+  /**
+   * On the way from here to there, by road where the routes have one. A parking spot is the
+   * depot's, a few metres off it: it takes the depot's roads, with the short step to the spot.
+   */
+  function driveTo(technician: Technician, to: LatLng, jobId: number | null): Activity {
+    const from = positionOf(technician.activity);
+    const place = (spot: LatLng) => (sameSpot(spot, technician.parking) ? depot : spot);
+    const way = [from, ...pathBetween(place(from), place(to), routes).path, to]
+      .map(({ lat, lng }) => ({ lat, lng }))
+      .filter((point, i, all) => {
+        const previous = all[i - 1];
+        return previous === undefined || !sameSpot(point, previous);
+      });
+    return { kind: 'driving', drive: drive(way), travelled: 0, jobId };
   }
 
   /** Where to go once a stay is over: the round's next job by window, else back to the depot for a break. */
@@ -113,8 +120,8 @@ export function createSimulator({
     const job = open
       .filter((stop) => !technician.visited.has(stop.jobId))
       .sort((a, b) => a.windowStart.getTime() - b.windowStart.getTime())[0];
-    if (job) return driveTo(here, job, job.jobId);
-    if (!sameSpot(here, technician.parking)) return driveTo(here, technician.parking, null);
+    if (job) return driveTo(technician, job, job.jobId);
+    if (!sameSpot(here, technician.parking)) return driveTo(technician, technician.parking, null);
     // At the depot with the round done: a break, then the same day's jobs again.
     technician.visited.clear();
     const rest = open.length === 0 ? IDLE_MS : between(BREAK_MS);

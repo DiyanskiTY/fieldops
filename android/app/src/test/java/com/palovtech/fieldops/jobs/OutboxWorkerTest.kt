@@ -14,11 +14,13 @@ import com.palovtech.fieldops.support.RecordingSends
 import com.palovtech.fieldops.support.TestDataStores
 import com.palovtech.fieldops.support.TestJobs
 import com.palovtech.fieldops.support.sampleJob
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +31,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import kotlin.time.Duration.Companion.seconds
 
 /** The background worker that sends the outbox, on a real JobRepository (in-memory Room, fake API). */
 @RunWith(RobolectricTestRunner::class)
@@ -118,6 +121,21 @@ class OutboxWorkerTest {
             assertEquals(ListenableWorker.Result.retry(), worker().doWork())
             assertEquals(ListenableWorker.Result.success(), worker().doWork())
             assertFalse(jobs.api.onShift)
+        }
+
+    @Test
+    fun `tells a shift's end without waiting for the changes queued before it`() =
+        runTest {
+            jobs.api.offline = true
+            shift.start()
+            shift.stop()
+            jobs.api.offline = false
+            val stopTold = CompletableDeferred<Unit>()
+            jobs.api.onCall["shift stop"] = { stopTold.complete(Unit) }
+            // A slow upload: the job's change goes only once the shift's end has been told.
+            jobs.api.onCall["act"] = { withTimeout(5.seconds) { stopTold.await() } }
+            assertEquals(ListenableWorker.Result.success(), worker().doWork())
+            assertEquals(0, pending())
         }
 
     @Test

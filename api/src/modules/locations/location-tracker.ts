@@ -22,6 +22,10 @@ export interface TechnicianLocation {
 
 export class NotOnShiftError extends Error {
   override readonly name = 'NotOnShiftError';
+
+  constructor() {
+    super('Start your shift before sharing your location');
+  }
 }
 
 export interface LocationTracker {
@@ -69,7 +73,7 @@ export function createLocationTracker({
 
     report(technicianId, { lat, lng, accuracy = null }) {
       if (!onShift.has(technicianId)) {
-        throw new NotOnShiftError('Start your shift before sharing your location');
+        throw new NotOnShiftError();
       }
       const position: Position = { lat, lng, accuracy, at: now() };
       onShift.set(technicianId, position);

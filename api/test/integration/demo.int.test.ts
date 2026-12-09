@@ -109,6 +109,35 @@ describe('the public demo', () => {
     expect((await upload()).status).toBe(429);
   });
 
+  // Express matches routes ignoring case and a trailing slash: so do the limits.
+  it.each([
+    ['new jobs', { createsPerHour: 1 }, '/api/jobs', '/api/Jobs/'],
+    ['new customers', { createsPerHour: 1 }, '/api/customers', '/api/CUSTOMERS'],
+    ['photos', { uploadsPerHour: 1 }, '/api/jobs/1/photos', '/api/jobs/1/Photos/'],
+    ['completions', { uploadsPerHour: 1 }, '/api/jobs/1/complete', '/api/Jobs/1/complete/'],
+  ])('counts %s however the path is written', async (_what, limits, first, second) => {
+    const limited = demoApp(limits);
+    const { accessToken } = (await tryAs(limited, 'dispatcher')).body as { accessToken: string };
+    const post = (path: string) =>
+      request(limited).post(path).set('Authorization', `Bearer ${accessToken}`).send({});
+    // The first is refused for what it is (it counts all the same), the second for the limit.
+    expect((await post(first)).status).not.toBe(429);
+    expect((await post(second)).status).toBe(429);
+  });
+
+  it('refuses a position off shift, as everywhere: the phone then starts its shift again', async () => {
+    const tech = (await tryAs(demo, 'technician')).body as { accessToken: string };
+    const auth = { Authorization: `Bearer ${tech.accessToken}` };
+    // As after the nightly reset, which restarts the API and so ends every shift.
+    await request(demo).post('/api/me/shift/stop').set(auth);
+    const res = await request(demo)
+      .put('/api/me/location')
+      .set(auth)
+      .send({ lat: 42.4246, lng: 25.6306, accuracy: 8 });
+    expect(res.status).toBe(409);
+    expectDocumented(res, 'put', '/me/location');
+  });
+
   it("keeps no phone's position: visitors share the technician account", async () => {
     const tech = (await tryAs(demo, 'technician')).body as { accessToken: string };
     const auth = { Authorization: `Bearer ${tech.accessToken}` };
