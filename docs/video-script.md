@@ -11,18 +11,18 @@ The story the spec asks for: **create a job → push arrives on the phone → th
 
 ## Shots
 
-| #   | Time      | Screen                                                                                                                                       | Caption                                             |
-| --- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| 1   | 0:00–0:12 | The map: three technicians driving around Stara Zagora, job pins by status.                                                                  | A dispatcher's live map of the field team           |
-| 2   | 0:12–0:35 | **New job**: pick a customer, "AC not cooling", today 14:00–16:00, priority High. Save: the pin appears.                                     | Create a job; the address is placed on the map      |
-| 3   | 0:35–0:50 | The board: drag the job onto Georgi Ivanov.                                                                                                  | Assign it by dragging it onto a technician          |
-| 4   | 0:50–1:00 | The emulator: the "New job" notification drops down; tap it, the job opens.                                                                  | The technician's phone rings at once                |
-| 5   | 1:00–1:20 | **Start**: the app offers the shift; Start shift; the maps app opens. Play the emulator route. Back on the dashboard: Georgi's marker moves. | On the way: the dispatcher sees them move           |
-| 6   | 1:20–1:30 | **I've arrived**: the status changes on the board at the same moment.                                                                        | Every change reaches every screen, no refresh       |
-| 7   | 1:30–1:50 | Airplane mode on. Two photos, a note. The job shows "Waiting to send". Airplane mode off: they go.                                           | Works without a signal; sends when it comes back    |
-| 8   | 1:50–2:15 | **Complete job**: the customer's name, a signature with a finger, Complete. The board shows Done.                                            | The customer signs on the phone                     |
-| 9   | 2:15–2:35 | Mailpit: the email with the PDF; open it: the job, the notes, the photos and the signature.                                                  | The customer gets a PDF report by email             |
-| 10  | 2:35–2:45 | The job's page on the dashboard: the history, the photos, the report. End card: fieldops.palovtech.com, the APK on GitHub.                   | FieldOps: Angular, Node.js, Kotlin. Try it yourself |
+| #   | Time      | Screen                                                                                                                                       | Caption                                          |
+| --- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 1   | 0:00–0:12 | The map: three technicians driving around Stara Zagora, job pins by status.                                                                  | A dispatcher's live map of the field team        |
+| 2   | 0:12–0:35 | **New job**: pick a customer, "AC not cooling", today 14:00–16:00, priority High. Save: the pin appears.                                     | Create a job; the address is placed on the map   |
+| 3   | 0:35–0:50 | The board: drag the job onto Georgi Ivanov.                                                                                                  | Assign it by dragging it onto a technician       |
+| 4   | 0:50–1:00 | The emulator: the "New job" notification drops down; tap it, the job opens.                                                                  | The technician's phone rings at once             |
+| 5   | 1:00–1:20 | **Start**: the app offers the shift; Start shift; the maps app opens. Play the emulator route. Back on the dashboard: Georgi's marker moves. | On the way: the dispatcher sees them move        |
+| 6   | 1:20–1:30 | **I've arrived**: the status changes on the board at the same moment.                                                                        | Every change reaches every screen, no refresh    |
+| 7   | 1:30–1:50 | Airplane mode on. Two photos, a note. The job shows "Waiting to send". Airplane mode off: they go.                                           | Works without a signal; sends when it comes back |
+| 8   | 1:50–2:15 | **Complete job**: the customer's name, a signature with a finger, Complete. The board shows Done.                                            | The customer signs on the phone                  |
+| 9   | 2:15–2:35 | Mailpit: the email with the PDF; open it: the job, the notes, the photos and the signature.                                                  | The customer gets a PDF report by email          |
+| 10  | 2:35–2:45 | The job's page on the dashboard: the history, the photos, the report. End card: the code on GitHub (github.com/DiyanskiTY/fieldops).         | FieldOps: Angular, Node.js, Kotlin. See the code |
 
 ## Notes
 

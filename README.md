@@ -2,7 +2,7 @@
 
 Field service dispatch for small service companies, such as AC installers, repair teams and internet providers, that still dispatch jobs by phone. A dispatcher creates and assigns jobs on a live web dashboard. Technicians work them from an Android app, offline if they must, and finish with photos and the customer's signature. The customer gets a PDF report by email.
 
-> **Status: complete (week 5 of 5).** The API, the dispatcher dashboard and the technician app are built, with background sync, shifts with location sharing, simulated technicians for the demo, deploy files and a signed APK on each GitHub release. The public demo goes live at **fieldops.palovtech.com** once its server is set up ([docs/deploy.md](docs/deploy.md)); the APK is on the [releases page](https://github.com/DiyanskiTY/fieldops/releases).
+> **Status: complete (week 5 of 5).** The API, the dispatcher dashboard and the technician app are built, with background sync, shifts with location sharing, simulated technicians for the demo, deploy files and a signed release build. There is no public demo online: the screenshots below show it, and [Quick start](#quick-start-windows-powershell) runs all three on your own computer with made-up data.
 
 ## Screenshots
 
@@ -89,7 +89,7 @@ The Android app (Kotlin, Jetpack Compose) is where technicians work their jobs. 
 - **Shift.** A Start shift switch on My jobs (or Start on a job while off shift) shares the phone's position with the dispatcher, after the technician allows location, through a foreground service with an "On shift" notification and End shift. During the shift the app stays live in the background ([ADR 12](docs/adr/0012-shift-shares-location-and-keeps-the-app-live.md)).
 - **Live while open.** While the app is on screen it listens to the API's live updates (Socket.IO): a job the dispatcher gives, changes, cancels or takes back shows in the list at once, with the same notification push would bring ("New job", "Job changed", "Job cancelled", "Job reassigned") ([ADR 11](docs/adr/0011-app-listens-to-live-updates-while-open.md)).
 - **Push.** While the app is closed, push (FCM) tells the technician. It is sent as data and the app shows it itself: one notification per job, and nothing after sign-out ([ADR 13](docs/adr/0013-push-is-sent-as-data-messages.md)). A notification opens the job it is about, or the list when the job was taken back.
-- **Releases.** A tag `v1.2.3` builds the signed, shrunk APK for the public demo's API and attaches it to the GitHub release ([android/README.md](android/README.md#release)).
+- **Releases.** A tag `v1.2.3` builds the signed, shrunk APK for an API on HTTPS and attaches it to the GitHub release ([android/README.md](android/README.md#release)).
 
 ## Stack
 

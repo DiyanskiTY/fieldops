@@ -29,7 +29,7 @@ The app registers the phone with `PUT /api/me/devices/{token}` at sign-in and at
 
 ## Release
 
-A release is built for the public demo's API and signed with the release key; it never talks plain HTTP. Pushing a tag `v1.2.3` makes CI build it and attach `fieldops-v1.2.3.apk` to the GitHub release (version 1.2.3, version code 10203).
+A release is built for an API on HTTPS and signed with the release key; it never talks plain HTTP. Pushing a tag `v1.2.3` makes CI build it and attach `fieldops-v1.2.3.apk` to the GitHub release (version 1.2.3, version code 10203).
 
 The release key, once, outside the repository (keep the file and its passwords safe: every later release must be signed with the same key):
 

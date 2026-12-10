@@ -1,5 +1,7 @@
 # Deploying the public demo
 
+> FieldOps is not online at the moment. This guide and the files in `deploy/` were tested on a local Docker stack, and are ready for when a server is set up.
+
 This guide puts FieldOps on the server that already runs ImotSync, as a public demo at **<https://fieldops.palovtech.com>** with made-up data that resets every night. It assumes that server has been set up with ImotSync's guide (`imotsync/docs/deploy.md`, steps 1–5): the `deploy` user, the firewall (22, 80, 443), Docker, and ImotSync's stack running. If FieldOps goes first, follow those steps from that guide, then come back here.
 
 Lines that start with `sudo` run on the server; the few that run on your own computer are marked as such.
